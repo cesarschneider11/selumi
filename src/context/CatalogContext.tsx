@@ -133,6 +133,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (Array.isArray(data.products)) setProducts(data.products);
       if (Array.isArray(data.scents)) setScents(data.scents);
       if (Array.isArray(data.orders)) setOrders(data.orders);
+      if (Array.isArray(data.expenses) && data.expenses.length > 0) setExpenses(data.expenses);
+      if (Array.isArray(data.manualSales) && data.manualSales.length > 0) setManualSales(data.manualSales);
     } catch (e) {
       console.error("Erro ao carregar catálogo do servidor:", e);
     } finally {
@@ -351,14 +353,37 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createdAt: new Date().toISOString(),
     };
     setExpenses((prev) => [newExp, ...prev]);
+    try {
+      await api("/api/admin/financial", {
+        method: "POST",
+        body: JSON.stringify({ type: "expense", data: newExp }),
+      });
+    } catch (e) {
+      console.warn("Despesa salva localmente:", e);
+    }
   };
 
   const updateExpense = async (exp: FinancialExpense) => {
     setExpenses((prev) => prev.map((item) => (item.id === exp.id ? exp : item)));
+    try {
+      await api("/api/admin/financial", {
+        method: "POST",
+        body: JSON.stringify({ type: "expense", data: exp }),
+      });
+    } catch (e) {
+      console.warn("Despesa atualizada localmente:", e);
+    }
   };
 
   const deleteExpense = async (id: string) => {
     setExpenses((prev) => prev.filter((item) => item.id !== id));
+    try {
+      await api(`/api/admin/financial?type=expense&id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    } catch (e) {
+      console.warn("Exclusão de despesa processada localmente:", e);
+    }
   };
 
   const addManualSale = async (sale: Omit<FinancialSale, "id" | "createdAt">) => {
@@ -368,14 +393,37 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createdAt: new Date().toISOString(),
     };
     setManualSales((prev) => [newSale, ...prev]);
+    try {
+      await api("/api/admin/financial", {
+        method: "POST",
+        body: JSON.stringify({ type: "sale", data: newSale }),
+      });
+    } catch (e) {
+      console.warn("Venda salva localmente:", e);
+    }
   };
 
   const updateManualSale = async (sale: FinancialSale) => {
     setManualSales((prev) => prev.map((item) => (item.id === sale.id ? sale : item)));
+    try {
+      await api("/api/admin/financial", {
+        method: "POST",
+        body: JSON.stringify({ type: "sale", data: sale }),
+      });
+    } catch (e) {
+      console.warn("Venda atualizada localmente:", e);
+    }
   };
 
   const deleteManualSale = async (id: string) => {
     setManualSales((prev) => prev.filter((item) => item.id !== id));
+    try {
+      await api(`/api/admin/financial?type=sale&id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    } catch (e) {
+      console.warn("Exclusão de venda processada localmente:", e);
+    }
   };
 
   const clearFinancialData = async () => {

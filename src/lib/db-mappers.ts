@@ -1,4 +1,4 @@
-import { Product, Scent, StoreConfig, OrderData } from "@/types";
+import { Product, Scent, StoreConfig, OrderData, FinancialExpense, FinancialSale, ExpenseCategory, SaleChannel } from "@/types";
 
 export type DbConfig = {
   id: number;
@@ -46,6 +46,36 @@ export type DbOrder = {
   items: any;
   total: number | string;
   status: string;
+  created_at: string;
+};
+
+export type DbExpense = {
+  id: string;
+  description: string;
+  category: string;
+  amount: number | string;
+  quantity: number | string;
+  unit: string | null;
+  date: string;
+  supplier: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export type DbSale = {
+  id: string;
+  product_name: string;
+  product_id: string | null;
+  scent_name: string | null;
+  quantity: number | string;
+  unit_price: number | string;
+  total_amount: number | string;
+  date: string;
+  channel: string;
+  payment_method: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  notes: string | null;
   created_at: string;
 };
 
@@ -169,5 +199,73 @@ export function toDbOrder(o: OrderData): DbOrder {
     total: o.total,
     status: o.status || "pendente",
     created_at: o.createdAt || new Date().toISOString(),
+  };
+}
+
+export function fromDbExpense(r: DbExpense): FinancialExpense {
+  return {
+    id: r.id,
+    description: r.description,
+    category: (r.category as ExpenseCategory) || "outros",
+    amount: Number(r.amount) || 0,
+    quantity: Number(r.quantity) || 1,
+    unit: r.unit ?? undefined,
+    date: r.date,
+    supplier: r.supplier ?? undefined,
+    notes: r.notes ?? undefined,
+    createdAt: r.created_at,
+  };
+}
+
+export function toDbExpense(e: FinancialExpense): DbExpense {
+  return {
+    id: e.id || `exp-${Date.now()}`,
+    description: e.description,
+    category: e.category,
+    amount: e.amount,
+    quantity: e.quantity,
+    unit: e.unit ?? null,
+    date: e.date,
+    supplier: e.supplier ?? null,
+    notes: e.notes ?? null,
+    created_at: e.createdAt || new Date().toISOString(),
+  };
+}
+
+export function fromDbSale(r: DbSale): FinancialSale {
+  return {
+    id: r.id,
+    productName: r.product_name,
+    productId: r.product_id ?? undefined,
+    scentName: r.scent_name ?? undefined,
+    quantity: Number(r.quantity) || 1,
+    unitPrice: Number(r.unit_price) || 0,
+    totalAmount: Number(r.total_amount) || 0,
+    date: r.date,
+    channel: (r.channel as SaleChannel) || "whatsapp",
+    paymentMethod: r.payment_method || "pix",
+    customerName: r.customer_name ?? undefined,
+    customerPhone: r.customer_phone ?? undefined,
+    notes: r.notes ?? undefined,
+    createdAt: r.created_at,
+  };
+}
+
+export function toDbSale(s: FinancialSale): DbSale {
+  return {
+    id: s.id || `sale-${Date.now()}`,
+    product_name: s.productName,
+    product_id: s.productId ?? null,
+    scent_name: s.scentName ?? null,
+    quantity: s.quantity,
+    unit_price: s.unitPrice,
+    total_amount: s.totalAmount,
+    date: s.date,
+    channel: s.channel,
+    payment_method: s.paymentMethod,
+    customer_name: s.customerName ?? null,
+    customer_phone: s.customerPhone ?? null,
+    notes: s.notes ?? null,
+    created_at: s.createdAt || new Date().toISOString(),
   };
 }
