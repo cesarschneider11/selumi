@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   TrendingUp,
   TrendingDown,
@@ -25,30 +25,51 @@ import {
   Store,
   Layers,
   HelpCircle,
+  CreditCard,
+  MapPin,
+  Clock,
+  ChevronDown,
 } from "lucide-react";
 import { useCatalog } from "@/context/CatalogContext";
 import { FinancialExpense, FinancialSale, ExpenseCategory, SaleChannel } from "@/types";
 
-const CATEGORY_LABELS: Record<ExpenseCategory, { label: string; color: string }> = {
-  cera: { label: "Cera / Cera Vegetal", color: "bg-amber-100 text-amber-800 border-amber-200" },
-  essencia: { label: "Essência / Fragrância", color: "bg-purple-100 text-purple-800 border-purple-200" },
-  recipiente: { label: "Potes / Vidros / Formas", color: "bg-blue-100 text-blue-800 border-blue-200" },
-  pavio: { label: "Pavios & Ilhoses", color: "bg-orange-100 text-orange-800 border-orange-200" },
-  embalagem: { label: "Embalagens & Etiquetas", color: "bg-pink-100 text-pink-800 border-pink-200" },
-  equipamento: { label: "Equipamentos / Utensílios", color: "bg-teal-100 text-teal-800 border-teal-200" },
-  marketing: { label: "Marketing & Divulgação", color: "bg-indigo-100 text-indigo-800 border-indigo-200" },
-  outros: { label: "Outros Insumos / Custos", color: "bg-gray-100 text-gray-800 border-gray-200" },
+const CATEGORY_LABELS: Record<ExpenseCategory, { label: string; color: string; icon: string }> = {
+  cera: { label: "Cera Vegetal", color: "bg-amber-100 text-amber-800 border-amber-200", icon: "🕯️" },
+  essencia: { label: "Essências / Aromas", color: "bg-purple-100 text-purple-800 border-purple-200", icon: "🌸" },
+  recipiente: { label: "Potes / Vidros / Formas", color: "bg-blue-100 text-blue-800 border-blue-200", icon: "🏺" },
+  pavio: { label: "Pavios & Ilhoses", color: "bg-orange-100 text-orange-800 border-orange-200", icon: "✨" },
+  embalagem: { label: "Embalagens & Etiquetas", color: "bg-pink-100 text-pink-800 border-pink-200", icon: "🎁" },
+  equipamento: { label: "Equipamentos / Utensílios", color: "bg-teal-100 text-teal-800 border-teal-200", icon: "🥣" },
+  marketing: { label: "Marketing & Anúncios", color: "bg-indigo-100 text-indigo-800 border-indigo-200", icon: "📣" },
+  outros: { label: "Outros Insumos", color: "bg-gray-100 text-gray-800 border-gray-200", icon: "📦" },
 };
 
-const CHANNEL_LABELS: Record<SaleChannel, { label: string; color: string }> = {
-  whatsapp: { label: "WhatsApp Direto", color: "bg-emerald-100 text-emerald-800 border-emerald-200" },
-  presencial: { label: "Presencial / Ateliê", color: "bg-amber-100 text-amber-800 border-amber-200" },
-  feira: { label: "Feira / Bazar", color: "bg-purple-100 text-purple-800 border-purple-200" },
-  instagram: { label: "Instagram Direct", color: "bg-pink-100 text-pink-800 border-pink-200" },
-  encomenda: { label: "Encomenda / Corporativo", color: "bg-blue-100 text-blue-800 border-blue-200" },
-  site: { label: "Catálogo Digital", color: "bg-stone-100 text-stone-800 border-stone-200" },
-  outro: { label: "Outro Canal", color: "bg-gray-100 text-gray-800 border-gray-200" },
+const CHANNEL_LABELS: Record<SaleChannel, { label: string; color: string; icon: string }> = {
+  whatsapp: { label: "WhatsApp Direto", color: "bg-emerald-100 text-emerald-800 border-emerald-200", icon: "💬" },
+  presencial: { label: "Presencial / Ateliê", color: "bg-amber-100 text-amber-800 border-amber-200", icon: "🏠" },
+  feira: { label: "Feira / Bazar", color: "bg-purple-100 text-purple-800 border-purple-200", icon: "🎪" },
+  instagram: { label: "Instagram Direct", color: "bg-pink-100 text-pink-800 border-pink-200", icon: "📸" },
+  encomenda: { label: "Encomenda Especial", color: "bg-blue-100 text-blue-800 border-blue-200", icon: "🎀" },
+  site: { label: "Catálogo Digital", color: "bg-stone-100 text-stone-800 border-stone-200", icon: "🌐" },
+  outro: { label: "Outro Canal", color: "bg-gray-100 text-gray-800 border-gray-200", icon: "🏷️" },
 };
+
+const PAYMENT_OPTIONS = [
+  { id: "pix", label: "PIX", icon: "⚡" },
+  { id: "dinheiro", label: "Dinheiro", icon: "💵" },
+  { id: "cartao_credito", label: "Cartão Crédito", icon: "💳" },
+  { id: "cartao_debito", label: "Cartão Débito", icon: "💳" },
+  { id: "outro", label: "Outro", icon: "📝" },
+];
+
+const QUICK_EXPENSE_SUGGESTIONS = [
+  { desc: "Cera de Coco e Soja Vegetal (5kg)", cat: "cera" as ExpenseCategory, unit: "kg", qty: "5" },
+  { desc: "Essência Peter Paiva (250ml)", cat: "essencia" as ExpenseCategory, unit: "un", qty: "1" },
+  { desc: "Copos de Vidro com Tampa de Madeira", cat: "recipiente" as ExpenseCategory, unit: "un", qty: "10" },
+  { desc: "Pavios 100% Algodão c/ Ilhós (50 un)", cat: "pavio" as ExpenseCategory, unit: "pct", qty: "1" },
+  { desc: "Caixas Kraft para Presente com Seda", cat: "embalagem" as ExpenseCategory, unit: "un", qty: "20" },
+  { desc: "Rótulos Adesivos Personalizados Selumi", cat: "embalagem" as ExpenseCategory, unit: "un", qty: "50" },
+];
 
 export const FinancialManager: React.FC = () => {
   const {
@@ -80,12 +101,16 @@ export const FinancialManager: React.FC = () => {
   const [includeSiteOrders, setIncludeSiteOrders] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>("");
 
-  // Modais de Criação e Edição
-  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  // Painéis de Formulário Expandidos (sem modais flutuantes claustrofóbicos!)
+  const [isExpenseFormOpen, setIsExpenseFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<FinancialExpense | null>(null);
 
-  const [isSaleModalOpen, setIsSaleModalOpen] = useState(false);
+  const [isSaleFormOpen, setIsSaleFormOpen] = useState(false);
   const [editingSale, setEditingSale] = useState<FinancialSale | null>(null);
+
+  // Refs para auto-scroll suave até o formulário quando abrir
+  const expenseFormRef = useRef<HTMLDivElement>(null);
+  const saleFormRef = useRef<HTMLDivElement>(null);
 
   // Estados de formulário para Despesa
   const [expenseForm, setExpenseForm] = useState({
@@ -131,7 +156,7 @@ export const FinancialManager: React.FC = () => {
     return unique;
   }, [expenses, manualSales, orders, currentMonthStr]);
 
-  // Filtragem de Dados por Período
+  // Filtragem de Despesas por Período
   const filteredExpenses = useMemo(() => {
     return expenses.filter((e) => {
       const matchPeriod =
@@ -148,6 +173,7 @@ export const FinancialManager: React.FC = () => {
     });
   }, [expenses, periodFilter, currentMonthStr, searchTerm]);
 
+  // Filtragem de Vendas Manuais por Período
   const filteredManualSales = useMemo(() => {
     return manualSales.filter((s) => {
       const matchPeriod =
@@ -165,71 +191,69 @@ export const FinancialManager: React.FC = () => {
     });
   }, [manualSales, periodFilter, currentMonthStr, searchTerm]);
 
-  // Pedidos do site dentro do período
+  // Filtragem de Pedidos do Site por Período
   const filteredSiteOrders = useMemo(() => {
+    if (!includeSiteOrders) return [];
     return orders.filter((o) => {
-      const orderDate = o.createdAt?.slice(0, 10);
-      const matchPeriod =
-        periodFilter === "all" ||
-        (periodFilter === "current_month" && orderDate?.startsWith(currentMonthStr)) ||
-        orderDate?.startsWith(periodFilter);
-
-      return matchPeriod;
+      const date = o.createdAt ? o.createdAt.slice(0, 7) : "";
+      if (periodFilter === "all") return true;
+      if (periodFilter === "current_month") return date === currentMonthStr;
+      return date === periodFilter;
     });
-  }, [orders, periodFilter, currentMonthStr]);
+  }, [orders, periodFilter, currentMonthStr, includeSiteOrders]);
 
-  // Cálculos de Totais
+  // Cálculos Financeiros Consolidados
   const totalExpenses = useMemo(() => {
-    return filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    return filteredExpenses.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
   }, [filteredExpenses]);
 
   const totalManualSalesRevenue = useMemo(() => {
-    return filteredManualSales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+    return filteredManualSales.reduce((acc, curr) => acc + (Number(curr.totalAmount) || 0), 0);
   }, [filteredManualSales]);
 
   const totalSiteOrdersRevenue = useMemo(() => {
-    if (!includeSiteOrders) return 0;
-    return filteredSiteOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-  }, [filteredSiteOrders, includeSiteOrders]);
+    return filteredSiteOrders.reduce((acc, curr) => acc + (Number(curr.total) || 0), 0);
+  }, [filteredSiteOrders]);
 
   const totalRevenue = totalManualSalesRevenue + totalSiteOrdersRevenue;
   const netProfit = totalRevenue - totalExpenses;
   const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
 
-  const totalCandlesSoldManual = useMemo(() => {
-    return filteredManualSales.reduce((sum, s) => sum + Number(s.quantity || 1), 0);
-  }, [filteredManualSales]);
+  // Unidades vendidas no período
+  const totalCandlesSold = useMemo(() => {
+    const fromManual = filteredManualSales.reduce((acc, s) => acc + (Number(s.quantity) || 0), 0);
+    const fromSite = filteredSiteOrders.reduce((acc, o) => {
+      return acc + (o.items ? o.items.reduce((sAcc, it) => sAcc + it.quantity, 0) : 0);
+    }, 0);
+    return fromManual + fromSite;
+  }, [filteredManualSales, filteredSiteOrders]);
 
-  const totalCandlesSoldSite = useMemo(() => {
-    if (!includeSiteOrders) return 0;
-    return filteredSiteOrders.reduce(
-      (sum, o) => sum + o.items.reduce((acc, it) => acc + it.quantity, 0),
-      0
-    );
-  }, [filteredSiteOrders, includeSiteOrders]);
+  // Ticket médio por venda
+  const totalTransactionsCount = filteredManualSales.length + filteredSiteOrders.length;
+  const averageTicket = totalTransactionsCount > 0 ? totalRevenue / totalTransactionsCount : 0;
 
-  const totalCandlesSold = totalCandlesSoldManual + totalCandlesSoldSite;
-
-  // Gastos por categoria
+  // Distribuição de Despesas por Categoria
   const expensesByCategory = useMemo(() => {
-    const acc: Record<string, number> = {};
+    const map: Record<string, number> = {};
     filteredExpenses.forEach((e) => {
-      acc[e.category] = (acc[e.category] || 0) + Number(e.amount || 0);
+      const cat = e.category || "outros";
+      map[cat] = (map[cat] || 0) + (Number(e.amount) || 0);
     });
-    return acc;
+    return map;
   }, [filteredExpenses]);
 
-  // Vendas por canal
+  // Distribuição de Vendas por Canal
   const salesByChannel = useMemo(() => {
-    const acc: Record<string, number> = {};
+    const map: Record<string, number> = {};
     filteredManualSales.forEach((s) => {
-      acc[s.channel] = (acc[s.channel] || 0) + Number(s.totalAmount || 0);
+      const ch = s.channel || "whatsapp";
+      map[ch] = (map[ch] || 0) + (Number(s.totalAmount) || 0);
     });
     if (includeSiteOrders && totalSiteOrdersRevenue > 0) {
-      acc["site"] = (acc["site"] || 0) + totalSiteOrdersRevenue;
+      map["site"] = (map["site"] || 0) + totalSiteOrdersRevenue;
     }
-    return acc;
-  }, [filteredManualSales, totalSiteOrdersRevenue, includeSiteOrders]);
+    return map;
+  }, [filteredManualSales, includeSiteOrders, totalSiteOrdersRevenue]);
 
   // Handlers para Despesa
   const handleOpenNewExpense = () => {
@@ -239,12 +263,15 @@ export const FinancialManager: React.FC = () => {
       category: "cera",
       amount: "",
       quantity: "1",
-      unit: "unidades",
+      unit: "kg",
       date: new Date().toISOString().slice(0, 10),
       supplier: "",
       notes: "",
     });
-    setIsExpenseModalOpen(true);
+    setIsExpenseFormOpen(true);
+    setTimeout(() => {
+      expenseFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
   };
 
   const handleEditExpense = (exp: FinancialExpense) => {
@@ -259,7 +286,10 @@ export const FinancialManager: React.FC = () => {
       supplier: exp.supplier || "",
       notes: exp.notes || "",
     });
-    setIsExpenseModalOpen(true);
+    setIsExpenseFormOpen(true);
+    setTimeout(() => {
+      expenseFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
   };
 
   const handleSaveExpense = async (e: React.FormEvent) => {
@@ -282,7 +312,7 @@ export const FinancialManager: React.FC = () => {
     } else {
       await addExpense(data);
     }
-    setIsExpenseModalOpen(false);
+    setIsExpenseFormOpen(false);
   };
 
   // Handlers para Venda
@@ -306,7 +336,10 @@ export const FinancialManager: React.FC = () => {
       customerPhone: "",
       notes: "",
     });
-    setIsSaleModalOpen(true);
+    setIsSaleFormOpen(true);
+    setTimeout(() => {
+      saleFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
   };
 
   const handleEditSale = (sale: FinancialSale) => {
@@ -325,7 +358,10 @@ export const FinancialManager: React.FC = () => {
       customerPhone: sale.customerPhone || "",
       notes: sale.notes || "",
     });
-    setIsSaleModalOpen(true);
+    setIsSaleFormOpen(true);
+    setTimeout(() => {
+      saleFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
   };
 
   const handleSelectProductChange = (prodId: string) => {
@@ -337,7 +373,7 @@ export const FinancialManager: React.FC = () => {
         productId: prod.id,
         productName: prod.name,
         unitPrice: String(prod.price),
-        totalAmount: String(prod.price * q),
+        totalAmount: String((prod.price * q).toFixed(2)),
       }));
     } else {
       setSaleForm((prev) => ({ ...prev, productId: "", productName: "" }));
@@ -388,62 +424,68 @@ export const FinancialManager: React.FC = () => {
     } else {
       await addManualSale(data);
     }
-    setIsSaleModalOpen(false);
+    setIsSaleFormOpen(false);
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Header com Filtros de Período e Botões de Ação */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#E8DCCF] shadow-2xs space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-6 animate-fade-in pb-12">
+      {/* --- CABEÇALHO & FILTRO DE PERÍODO --- */}
+      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E8DCCF] shadow-2xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#EADBC8]/50 border border-[#E8DCCF] text-[11px] font-bold uppercase tracking-wider text-[#9E5F28] mb-1.5">
-              <TrendingUp className="w-3.5 h-3.5 text-[#B87333]" />
-              <span>Gestão Financeira & DRE</span>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="p-2 rounded-2xl bg-[#FAF7F2] text-[#B87333]">
+                <DollarSign className="w-5 h-5" />
+              </span>
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#332219]">
+                Gestão Financeira & Lucro Real
+              </h2>
             </div>
-            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#332219]">
-              Fluxo de Caixa & Lucratividade
-            </h2>
-            <p className="text-xs text-[#6E5D53] mt-0.5 max-w-xl">
-              Registre compras de insumos (cera, essências, potes) e vendas externas (WhatsApp, feirinhas, presenciais)
-              para acompanhar com precisão se a Selumi está lucrando.
+            <p className="text-xs sm:text-sm text-[#6E5D53]">
+              Acompanhe seu fluxo de caixa real, compras de cera/essências e vendas da Selumi em todos os canais.
             </p>
           </div>
 
-          {/* Botões de Ação Rápida */}
+          {/* Atalhos Rápidos no Topo */}
           <div className="flex flex-wrap items-center gap-2.5">
             <button
-              onClick={handleOpenNewExpense}
-              className="bg-amber-50 hover:bg-amber-100 text-[#9E5F28] border border-amber-300 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
-            >
-              <Plus className="w-4 h-4 text-amber-700" />
-              <span>+ Comprar Insumo</span>
-            </button>
-
-            <button
-              onClick={handleOpenNewSale}
-              className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs hover:shadow-md active:scale-98"
+              onClick={() => {
+                setActiveSubTab("sales");
+                handleOpenNewSale();
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ Registrar Venda</span>
             </button>
+
+            <button
+              onClick={() => {
+                setActiveSubTab("expenses");
+                handleOpenNewExpense();
+              }}
+              className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Comprar Insumo</span>
+            </button>
           </div>
         </div>
 
-        {/* Barra de Filtros de Período */}
-        <div className="pt-4 border-t border-[#F4ECE1] flex flex-wrap items-center justify-between gap-3">
+        {/* Barra de Filtros */}
+        <div className="mt-5 pt-4 border-t border-[#F4ECE1] flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#6E5D53] flex items-center gap-1.5 mr-1">
-              <Calendar className="w-3.5 h-3.5 text-[#B87333]" />
-              <span>Período:</span>
+            <span className="text-[#6E5D53] font-semibold flex items-center gap-1.5">
+              <Filter className="w-3.5 h-3.5 text-[#B87333]" />
+              Filtrar Período:
             </span>
 
             <button
               onClick={() => setPeriodFilter("all")}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 periodFilter === "all"
-                  ? "bg-[#332219] text-white shadow-2xs"
-                  : "bg-[#FAF7F2] text-[#6E5D53] hover:bg-[#F4ECE1] border border-[#E8DCCF]/60"
+                  ? "bg-[#332219] text-white"
+                  : "bg-[#FAF7F2] text-[#6E5D53] hover:bg-[#F4ECE1]"
               }`}
             >
               Todo o Histórico
@@ -453,167 +495,142 @@ export const FinancialManager: React.FC = () => {
               onClick={() => setPeriodFilter("current_month")}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 periodFilter === "current_month"
-                  ? "bg-[#332219] text-white shadow-2xs"
-                  : "bg-[#FAF7F2] text-[#6E5D53] hover:bg-[#F4ECE1] border border-[#E8DCCF]/60"
+                  ? "bg-[#332219] text-white"
+                  : "bg-[#FAF7F2] text-[#6E5D53] hover:bg-[#F4ECE1]"
               }`}
             >
-              Mês Vigente
+              Este Mês Atual
             </button>
 
             {availableMonths.length > 0 && (
               <select
-                value={periodFilter}
-                onChange={(e) => setPeriodFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF7F2] text-[#332219] border border-[#E8DCCF] outline-hidden cursor-pointer"
+                value={periodFilter.includes("-") ? periodFilter : ""}
+                onChange={(e) => {
+                  if (e.target.value) setPeriodFilter(e.target.value);
+                }}
+                className="px-3 py-1.5 rounded-xl text-xs bg-[#FAF7F2] border border-[#E8DCCF] text-[#332219] font-medium outline-hidden cursor-pointer"
               >
-                <option value="all">Escolher Mês Específico...</option>
-                {availableMonths.map((m) => {
-                  const [year, month] = m.split("-");
-                  const monthNames = [
-                    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-                    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
-                  ];
-                  const label = `${monthNames[parseInt(month, 10) - 1]} / ${year}`;
-                  return (
-                    <option key={m} value={m}>
-                      {label}
-                    </option>
-                  );
-                })}
+                <option value="">Escolher Mês...</option>
+                {availableMonths.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
               </select>
             )}
           </div>
 
-          {/* Toggle de Pedidos do Site */}
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#543D32] cursor-pointer select-none bg-[#FAF7F2] px-3 py-1.5 rounded-xl border border-[#E8DCCF]/70">
+          <label className="flex items-center gap-2 text-xs text-[#6E5D53] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={includeSiteOrders}
               onChange={(e) => setIncludeSiteOrders(e.target.checked)}
-              className="w-3.5 h-3.5 rounded text-[#B87333] focus:ring-[#B87333]"
+              className="accent-[#B87333] w-4 h-4 rounded cursor-pointer"
             />
-            <span>Contabilizar pedidos do site</span>
+            <span>Somar vendas do catálogo online no faturamento</span>
           </label>
         </div>
       </div>
 
-      {/* CARDS DE INDICADORES (KPIs) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      {/* --- CARDS DE INDICADORES (KPIs) --- */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Faturamento Bruto */}
-        <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E5D53]">
-                Faturamento Total
-              </span>
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                <ArrowUpRight className="w-4 h-4 stroke-[2.5]" />
-              </div>
-            </div>
-            <div className="font-serif text-2xl sm:text-3xl font-bold text-[#332219]">
-              {formatCurrency(totalRevenue)}
-            </div>
+        <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between text-emerald-700 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Faturamento Bruto</span>
+            <span className="p-2 rounded-2xl bg-emerald-50 text-emerald-600">
+              <ArrowUpRight className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-[#332219]">
+            {formatCurrency(totalRevenue)}
           </div>
           <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53] flex items-center justify-between">
-            <span>{totalCandlesSold} velas vendidas</span>
-            <span className="text-emerald-700 font-semibold">{filteredManualSales.length + (includeSiteOrders ? filteredSiteOrders.length : 0)} vendas</span>
+            <span>{totalTransactionsCount} transação(ões)</span>
+            <span className="text-emerald-700 font-semibold">{totalCandlesSold} velas</span>
           </div>
         </div>
 
-        {/* Card 2: Total de Custos / Insumos */}
-        <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E5D53]">
-                Insumos & Despesas
-              </span>
-              <div className="w-8 h-8 rounded-full bg-amber-100 text-[#9E5F28] flex items-center justify-center">
-                <ArrowDownRight className="w-4 h-4 stroke-[2.5]" />
-              </div>
-            </div>
-            <div className="font-serif text-2xl sm:text-3xl font-bold text-[#9E5F28]">
-              {formatCurrency(totalExpenses)}
-            </div>
+        {/* Card 2: Despesas / Insumos */}
+        <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between text-amber-700 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Gastos com Insumos</span>
+            <span className="p-2 rounded-2xl bg-amber-50 text-amber-600">
+              <ArrowDownRight className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-[#332219]">
+            {formatCurrency(totalExpenses)}
           </div>
           <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53] flex items-center justify-between">
             <span>{filteredExpenses.length} compras de insumos</span>
-            <span className="text-amber-800 font-semibold">Cera, Essências, etc.</span>
+            <span className="text-amber-800 font-semibold">Custo de produção</span>
           </div>
         </div>
 
-        {/* Card 3: Lucro Líquido Real */}
+        {/* Card 3: Lucro Líquido */}
         <div
-          className={`rounded-3xl p-5 border shadow-2xs flex flex-col justify-between ${
+          className={`rounded-3xl p-5 border shadow-2xs transition-shadow ${
             netProfit >= 0
-              ? "bg-gradient-to-br from-white via-white to-emerald-50/50 border-emerald-300"
-              : "bg-gradient-to-br from-white via-white to-red-50/50 border-red-300"
+              ? "bg-gradient-to-br from-emerald-50/70 to-white border-emerald-200"
+              : "bg-gradient-to-br from-red-50/70 to-white border-red-200"
           }`}
         >
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E5D53]">
-                Lucro Líquido
-              </span>
-              <span
-                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                  netProfit >= 0
-                    ? "bg-emerald-600 text-white shadow-2xs"
-                    : "bg-red-600 text-white shadow-2xs"
-                }`}
-              >
-                {netProfit >= 0 ? "Lucro no Azul" : "Déficit / Investimento"}
-              </span>
-            </div>
-            <div
-              className={`font-serif text-2xl sm:text-3xl font-bold ${
-                netProfit >= 0 ? "text-emerald-700" : "text-red-700"
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Lucro Líquido Real</span>
+            <span
+              className={`p-2 rounded-2xl ${
+                netProfit >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
               }`}
             >
-              {formatCurrency(netProfit)}
-            </div>
+              {netProfit >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+            </span>
+          </div>
+          <div
+            className={`text-2xl sm:text-3xl font-bold ${
+              netProfit >= 0 ? "text-emerald-700" : "text-red-700"
+            }`}
+          >
+            {formatCurrency(netProfit)}
           </div>
           <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53] flex items-center justify-between">
-            <span>Receita - Custos</span>
+            <span>Margem de Lucro:</span>
             <span
-              className={`font-bold ${netProfit >= 0 ? "text-emerald-700" : "text-red-700"}`}
+              className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
+                netProfit >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+              }`}
             >
-              {profitMargin.toFixed(1)}% de margem
+              {profitMargin.toFixed(1)}%
             </span>
           </div>
         </div>
 
-        {/* Card 4: Ticket Médio & Métricas */}
-        <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E5D53]">
-                Ticket Médio
-              </span>
-              <div className="w-8 h-8 rounded-full bg-[#FAF7F2] text-[#B87333] flex items-center justify-center border border-[#E8DCCF]">
-                <Flame className="w-4 h-4 fill-[#B87333]" />
-              </div>
-            </div>
-            <div className="font-serif text-2xl sm:text-3xl font-bold text-[#332219]">
-              {totalCandlesSold > 0
-                ? formatCurrency(totalRevenue / totalCandlesSold)
-                : formatCurrency(0)}
-            </div>
+        {/* Card 4: Ticket Médio */}
+        <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between text-[#B87333] mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Ticket Médio</span>
+            <span className="p-2 rounded-2xl bg-[#FAF7F2] text-[#B87333]">
+              <Sparkles className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-2xl sm:text-3xl font-bold text-[#332219]">
+            {formatCurrency(averageTicket)}
           </div>
           <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53] flex items-center justify-between">
-            <span>Valor médio por vela</span>
-            <span className="text-[#B87333] font-semibold">{totalCandlesSold} unidades</span>
+            <span>Média por pedido</span>
+            <span className="text-[#B87333] font-semibold">{totalCandlesSold} velas vendidas</span>
           </div>
         </div>
       </div>
 
-      {/* Sub-navegação interna (Resumo DRE / Vendas / Insumos) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E8DCCF] pb-3">
-        <div className="flex items-center gap-2">
+      {/* --- SUB-NAVEGAÇÃO INTERNA (DRE / VENDAS / INSUMOS) --- */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8DCCF] pb-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setActiveSubTab("overview")}
-            className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
               activeSubTab === "overview"
-                ? "bg-[#332219] text-white shadow-2xs"
+                ? "bg-[#332219] text-white shadow-xs"
                 : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
             }`}
           >
@@ -623,9 +640,9 @@ export const FinancialManager: React.FC = () => {
 
           <button
             onClick={() => setActiveSubTab("sales")}
-            className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
               activeSubTab === "sales"
-                ? "bg-[#332219] text-white shadow-2xs"
+                ? "bg-emerald-700 text-white shadow-xs"
                 : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
             }`}
           >
@@ -635,9 +652,9 @@ export const FinancialManager: React.FC = () => {
 
           <button
             onClick={() => setActiveSubTab("expenses")}
-            className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
               activeSubTab === "expenses"
-                ? "bg-[#332219] text-white shadow-2xs"
+                ? "bg-[#B87333] text-white shadow-xs"
                 : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
             }`}
           >
@@ -648,68 +665,70 @@ export const FinancialManager: React.FC = () => {
 
         {/* Busca por texto */}
         {(activeSubTab === "sales" || activeSubTab === "expenses") && (
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={activeSubTab === "sales" ? "Buscar por vela, cliente..." : "Buscar insumo, fornecedor..."}
-              className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-[#E8DCCF] bg-white text-[#332219] focus:border-[#B87333] outline-hidden w-56 sm:w-64"
+              placeholder={activeSubTab === "sales" ? "Buscar vela, aroma ou cliente..." : "Buscar insumo ou fornecedor..."}
+              className="w-full sm:w-64 pl-8 pr-3 py-2 text-xs rounded-xl border border-[#E8DCCF] bg-white text-[#332219] focus:border-[#B87333] outline-hidden shadow-2xs"
             />
           </div>
         )}
       </div>
 
+      {/* ======================================================== */}
       {/* --- ABA 1: VISÃO DRE & BALANÇO --- */}
+      {/* ======================================================== */}
       {activeSubTab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Demonstrativo DRE Simplificado */}
-          <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-[#E8DCCF] shadow-2xs space-y-5">
+          <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-7 border border-[#E8DCCF] shadow-2xs space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-[#F4ECE1]">
               <h3 className="font-serif text-xl font-bold text-[#332219] flex items-center gap-2">
                 <Store className="w-5 h-5 text-[#B87333]" />
                 <span>Demonstrativo de Resultado (DRE Selumi)</span>
               </h3>
-              <span className="text-[11px] text-[#6E5D53] font-medium">
+              <span className="text-[11px] text-[#6E5D53] font-medium bg-[#FAF7F2] px-3 py-1 rounded-full border border-[#E8DCCF]">
                 {periodFilter === "all" ? "Histórico Total" : periodFilter}
               </span>
             </div>
 
-            <div className="space-y-3 text-xs sm:text-sm">
+            <div className="space-y-3.5 text-xs sm:text-sm">
               {/* Receitas */}
-              <div className="p-3.5 bg-emerald-50/50 rounded-2xl border border-emerald-100 space-y-2">
-                <div className="flex items-center justify-between font-bold text-emerald-900">
+              <div className="p-4 bg-emerald-50/60 rounded-2xl border border-emerald-100 space-y-2.5">
+                <div className="flex items-center justify-between font-bold text-emerald-900 text-sm sm:text-base">
                   <span>(+) RECEITA BRUTA DE VENDAS</span>
                   <span>{formatCurrency(totalRevenue)}</span>
                 </div>
-                <div className="pl-3 space-y-1 text-xs text-emerald-800/80">
+                <div className="pl-3 space-y-1.5 text-xs text-emerald-800">
                   <div className="flex items-center justify-between">
-                    <span>• Vendas Externas (WhatsApp, Presencial, Feiras)</span>
-                    <span>{formatCurrency(totalManualSalesRevenue)}</span>
+                    <span>• Vendas Registradas (WhatsApp, Presencial, Feiras, Instagram)</span>
+                    <span className="font-semibold">{formatCurrency(totalManualSalesRevenue)}</span>
                   </div>
                   {includeSiteOrders && (
                     <div className="flex items-center justify-between">
-                      <span>• Pedidos do Catálogo Digital (Site)</span>
-                      <span>{formatCurrency(totalSiteOrdersRevenue)}</span>
+                      <span>• Pedidos gerados pelo Catálogo Digital</span>
+                      <span className="font-semibold">{formatCurrency(totalSiteOrdersRevenue)}</span>
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Custos Operacionais */}
-              <div className="p-3.5 bg-amber-50/40 rounded-2xl border border-amber-100 space-y-2">
-                <div className="flex items-center justify-between font-bold text-amber-950">
+              <div className="p-4 bg-amber-50/50 rounded-2xl border border-amber-100 space-y-2.5">
+                <div className="flex items-center justify-between font-bold text-amber-950 text-sm sm:text-base">
                   <span>(-) CUSTOS DE INSUMOS & PRODUÇÃO</span>
                   <span>{formatCurrency(totalExpenses)}</span>
                 </div>
-                <div className="pl-3 space-y-1 text-xs text-amber-900/80">
+                <div className="pl-3 space-y-1.5 text-xs text-amber-900/80">
                   {Object.entries(expensesByCategory).map(([cat, amt]) => {
-                    const catInfo = CATEGORY_LABELS[cat as ExpenseCategory] || { label: cat };
+                    const catInfo = CATEGORY_LABELS[cat as ExpenseCategory] || { label: cat, icon: "📦" };
                     return (
                       <div key={cat} className="flex items-center justify-between">
-                        <span>• {catInfo.label}</span>
-                        <span>{formatCurrency(amt)}</span>
+                        <span>• {catInfo.icon} {catInfo.label}</span>
+                        <span className="font-semibold">{formatCurrency(amt)}</span>
                       </div>
                     );
                   })}
@@ -721,47 +740,50 @@ export const FinancialManager: React.FC = () => {
 
               {/* Lucro Final */}
               <div
-                className={`p-4 rounded-2xl border flex items-center justify-between font-bold text-base sm:text-lg ${
+                className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-bold ${
                   netProfit >= 0
-                    ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
-                    : "bg-red-600 text-white border-red-700 shadow-xs"
+                    ? "bg-emerald-600 text-white border-emerald-700 shadow-sm"
+                    : "bg-red-600 text-white border-red-700 shadow-sm"
                 }`}
               >
                 <div>
-                  <span>(=) RESULTADO LÍQUIDO</span>
-                  <span className="block text-[11px] font-normal opacity-90">
-                    {netProfit >= 0 ? "Lucro livre no bolso" : "Necessidade de investimento / estoque"}
+                  <span className="text-base sm:text-lg">(=) RESULTADO LÍQUIDO FINAL</span>
+                  <span className="block text-xs font-normal opacity-90 mt-0.5">
+                    {netProfit >= 0 ? "Lucro real que ficou no bolso da Selumi" : "Necessidade de investimento / estoque"}
                   </span>
                 </div>
-                <div className="text-right">
-                  <span>{formatCurrency(netProfit)}</span>
+                <div className="text-left sm:text-right">
+                  <span className="text-xl sm:text-2xl">{formatCurrency(netProfit)}</span>
                   <span className="block text-xs font-semibold opacity-90">
-                    Margem: {profitMargin.toFixed(1)}%
+                    Margem Líquida: {profitMargin.toFixed(1)}%
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Gráfico de Barras / Distribuição */}
-          <div className="bg-white rounded-3xl p-6 border border-[#E8DCCF] shadow-2xs space-y-5">
+          {/* Gráfico / Distribuição */}
+          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#E8DCCF] shadow-2xs space-y-5">
             <h3 className="font-serif text-lg font-bold text-[#332219] flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#B87333]" />
-              <span>Onde o dinheiro foi investido?</span>
+              <span>Investimento por Insumo</span>
             </h3>
 
-            {totalExpenses === 0 ? (
-              <p className="text-xs text-[#6E5D53] italic">Nenhuma compra de insumo registrada ainda.</p>
+            {Object.keys(expensesByCategory).length === 0 ? (
+              <p className="text-xs text-gray-500 py-6 text-center italic">Nenhum custo registrado no período.</p>
             ) : (
               <div className="space-y-3">
                 {Object.entries(expensesByCategory).map(([cat, amt]) => {
-                  const catInfo = CATEGORY_LABELS[cat as ExpenseCategory] || { label: cat };
+                  const catInfo = CATEGORY_LABELS[cat as ExpenseCategory] || { label: cat, icon: "📦" };
                   const pct = totalExpenses > 0 ? (amt / totalExpenses) * 100 : 0;
                   return (
                     <div key={cat} className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-medium text-[#332219]">
-                        <span className="truncate max-w-[160px]">{catInfo.label}</span>
-                        <span>{pct.toFixed(0)}% ({formatCurrency(amt)})</span>
+                        <span className="truncate max-w-[170px] flex items-center gap-1.5">
+                          <span>{catInfo.icon}</span>
+                          <span>{catInfo.label}</span>
+                        </span>
+                        <span className="font-bold">{pct.toFixed(0)}% ({formatCurrency(amt)})</span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
                         <div
@@ -777,19 +799,22 @@ export const FinancialManager: React.FC = () => {
 
             <div className="pt-4 border-t border-[#F4ECE1] space-y-3">
               <h4 className="text-xs font-bold text-[#332219] uppercase tracking-wider">
-                Origem das Vendas
+                Canais de Venda
               </h4>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {Object.entries(salesByChannel).map(([ch, amt]) => {
-                  const chInfo = CHANNEL_LABELS[ch as SaleChannel] || { label: ch };
+                  const chInfo = CHANNEL_LABELS[ch as SaleChannel] || { label: ch, icon: "🏷️" };
                   const pct = totalRevenue > 0 ? (amt / totalRevenue) * 100 : 0;
                   return (
                     <div key={ch} className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-medium text-[#332219]">
-                        <span>{chInfo.label}</span>
-                        <span>{pct.toFixed(0)}% ({formatCurrency(amt)})</span>
+                        <span className="flex items-center gap-1.5">
+                          <span>{chInfo.icon}</span>
+                          <span>{chInfo.label}</span>
+                        </span>
+                        <span className="font-bold">{pct.toFixed(0)}% ({formatCurrency(amt)})</span>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                      <div className="w-full h-2 rounded-full bg-gray-100 overflow-hidden">
                         <div
                           className="h-full bg-emerald-600 rounded-full transition-all duration-500"
                           style={{ width: `${pct}%` }}
@@ -804,605 +829,731 @@ export const FinancialManager: React.FC = () => {
         </div>
       )}
 
-      {/* --- ABA 2: LISTA DE VENDAS --- */}
+      {/* ======================================================== */}
+      {/* --- ABA 2: VENDAS REALIZADAS (HISTÓRICO + FORM INTEGRADO) */}
+      {/* ======================================================== */}
       {activeSubTab === "sales" && (
-        <div className="bg-white rounded-3xl p-6 border border-[#E8DCCF] shadow-2xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F4ECE1]">
-            <div>
-              <h3 className="font-serif text-xl font-bold text-[#332219]">
-                Histórico de Vendas
-              </h3>
-              <p className="text-xs text-[#6E5D53]">
-                Total de {filteredManualSales.length} venda(s) manual(is) somando {formatCurrency(totalManualSalesRevenue)}
-              </p>
-            </div>
-
-            <button
-              onClick={handleOpenNewSale}
-              className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+        <div className="space-y-6">
+          {/* PAINEL DE FORMULÁRIO DE VENDA (INTEGRADO DIRETAMENTE NA PÁGINA) */}
+          {isSaleFormOpen && (
+            <div
+              ref={saleFormRef}
+              className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-emerald-500/40 shadow-xl animate-fade-in"
             >
-              <Plus className="w-4 h-4" />
-              <span>+ Registrar Venda</span>
-            </button>
-          </div>
-
-          {filteredManualSales.length === 0 ? (
-            <div className="text-center py-12 text-[#6E5D53] space-y-2">
-              <ShoppingBag className="w-10 h-10 mx-auto text-[#B87333]/40" />
-              <p className="text-sm font-semibold">Nenhuma venda manual registrada no período selecionado.</p>
-              <p className="text-xs text-[#9C8A7E]">
-                Clique no botão acima para registrar suas vendas de WhatsApp, feirinhas ou encomendas.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#E8DCCF] text-[#6E5D53] uppercase tracking-wider font-semibold">
-                    <th className="py-3 px-3">Data</th>
-                    <th className="py-3 px-3">Vela & Aroma</th>
-                    <th className="py-3 px-3">Qtd</th>
-                    <th className="py-3 px-3">Canal</th>
-                    <th className="py-3 px-3">Cliente / Contato</th>
-                    <th className="py-3 px-3">Pagamento</th>
-                    <th className="py-3 px-3">Total</th>
-                    <th className="py-3 px-3 text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F4ECE1]">
-                  {filteredManualSales.map((sale) => {
-                    const chInfo = CHANNEL_LABELS[sale.channel] || { label: sale.channel, color: "bg-gray-100 text-gray-800" };
-                    return (
-                      <tr key={sale.id} className="hover:bg-[#FAF7F2]/60 transition-colors">
-                        <td className="py-3.5 px-3 whitespace-nowrap text-[#543D32] font-medium">
-                          {sale.date ? sale.date.split("-").reverse().join("/") : "-"}
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className="font-bold text-[#332219] block text-xs sm:text-sm">
-                            {sale.productName}
-                          </span>
-                          {sale.scentName && (
-                            <span className="text-[11px] text-[#B87333] font-medium block">
-                              Aroma: {sale.scentName}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-3 font-semibold text-[#332219]">
-                          {sale.quantity}x
-                        </td>
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${chInfo.color}`}>
-                            {chInfo.label}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className="font-medium text-[#332219] block truncate max-w-[140px]">
-                            {sale.customerName || "Venda Avulsa"}
-                          </span>
-                          {sale.customerPhone && (
-                            <span className="text-[10px] text-gray-500 block">
-                              {sale.customerPhone}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-3 whitespace-nowrap uppercase font-semibold text-[10px] text-gray-600">
-                          {sale.paymentMethod}
-                        </td>
-                        <td className="py-3.5 px-3 whitespace-nowrap font-bold text-sm text-emerald-700">
-                          {formatCurrency(sale.totalAmount)}
-                        </td>
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap space-x-1">
-                          <button
-                            onClick={() => handleEditSale(sale)}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-[#B87333] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
-                            title="Editar venda"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              if (window.confirm(`Excluir a venda de "${sale.productName}"?`)) {
-                                await deleteManualSale(sale.id);
-                              }
-                            }}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                            title="Excluir venda"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* --- ABA 3: LISTA DE COMPRAS DE INSUMOS --- */}
-      {activeSubTab === "expenses" && (
-        <div className="bg-white rounded-3xl p-6 border border-[#E8DCCF] shadow-2xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F4ECE1]">
-            <div>
-              <h3 className="font-serif text-xl font-bold text-[#332219]">
-                Compras de Insumos & Matérias-Primas
-              </h3>
-              <p className="text-xs text-[#6E5D53]">
-                Total de {filteredExpenses.length} compra(s) somando {formatCurrency(totalExpenses)}
-              </p>
-            </div>
-
-            <button
-              onClick={handleOpenNewExpense}
-              className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-            >
-              <Plus className="w-4 h-4" />
-              <span>+ Comprar Insumo</span>
-            </button>
-          </div>
-
-          {filteredExpenses.length === 0 ? (
-            <div className="text-center py-12 text-[#6E5D53] space-y-2">
-              <Package className="w-10 h-10 mx-auto text-amber-600/40" />
-              <p className="text-sm font-semibold">Nenhum insumo registrado no período selecionado.</p>
-              <p className="text-xs text-[#9C8A7E]">
-                Clique no botão acima para cadastrar compras de ceras, essências, vidros e embalagens.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#E8DCCF] text-[#6E5D53] uppercase tracking-wider font-semibold">
-                    <th className="py-3 px-3">Data</th>
-                    <th className="py-3 px-3">Insumo / Matéria-Prima</th>
-                    <th className="py-3 px-3">Categoria</th>
-                    <th className="py-3 px-3">Qtd / Volume</th>
-                    <th className="py-3 px-3">Fornecedor</th>
-                    <th className="py-3 px-3">Valor Pago</th>
-                    <th className="py-3 px-3 text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F4ECE1]">
-                  {filteredExpenses.map((exp) => {
-                    const catInfo = CATEGORY_LABELS[exp.category] || { label: exp.category, color: "bg-gray-100 text-gray-800" };
-                    return (
-                      <tr key={exp.id} className="hover:bg-[#FAF7F2]/60 transition-colors">
-                        <td className="py-3.5 px-3 whitespace-nowrap text-[#543D32] font-medium">
-                          {exp.date ? exp.date.split("-").reverse().join("/") : "-"}
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className="font-bold text-[#332219] block text-xs sm:text-sm">
-                            {exp.description}
-                          </span>
-                          {exp.notes && (
-                            <span className="text-[11px] text-gray-500 italic block">
-                              Obs: {exp.notes}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${catInfo.color}`}>
-                            {catInfo.label}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3 whitespace-nowrap text-[#543D32] font-semibold">
-                          {exp.quantity} {exp.unit || "un"}
-                        </td>
-                        <td className="py-3.5 px-3 text-[#6E5D53]">
-                          {exp.supplier || "-"}
-                        </td>
-                        <td className="py-3.5 px-3 whitespace-nowrap font-bold text-sm text-[#9E5F28]">
-                          {formatCurrency(exp.amount)}
-                        </td>
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap space-x-1">
-                          <button
-                            onClick={() => handleEditExpense(exp)}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-[#B87333] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
-                            title="Editar despesa"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              if (window.confirm(`Excluir compra de "${exp.description}"?`)) {
-                                await deleteExpense(exp.id);
-                              }
-                            }}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                            title="Excluir despesa"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* --- MODAL: REGISTRAR / EDITAR COMPRA DE INSUMO --- */}
-      {isExpenseModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-          <div className="fixed inset-0" onClick={() => setIsExpenseModalOpen(false)} />
-          <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#E8DCCF] z-10 p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#F4ECE1] mb-5">
-              <h3 className="font-serif text-2xl font-bold text-[#332219]">
-                {editingExpense ? "Editar Compra de Insumo" : "Nova Compra de Insumo / Matéria-Prima"}
-              </h3>
-              <button
-                onClick={() => setIsExpenseModalOpen(false)}
-                className="p-1 rounded-full text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveExpense} className="space-y-4 text-xs sm:text-sm">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                  Descrição do Insumo <span className="text-[#B87333]">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={expenseForm.description}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
-                  placeholder="Ex: Cera de Soja e Coco 5kg, Potes de Vidro 180ml, Essência Peter Paiva..."
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="flex items-center justify-between pb-4 border-b border-[#F4ECE1] mb-6">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Categoria <span className="text-[#B87333]">*</span>
-                  </label>
-                  <select
-                    value={expenseForm.category}
-                    onChange={(e) =>
-                      setExpenseForm({ ...expenseForm, category: e.target.value as ExpenseCategory })
-                    }
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
-                  >
-                    <option value="cera">Cera / Parafina Vegetal</option>
-                    <option value="essencia">Essência / Fragrância</option>
-                    <option value="recipiente">Potes / Vidros / Formas</option>
-                    <option value="pavio">Pavios & Ilhoses</option>
-                    <option value="embalagem">Embalagens & Etiquetas</option>
-                    <option value="equipamento">Equipamentos / Utensílios</option>
-                    <option value="marketing">Marketing & Divulgação</option>
-                    <option value="outros">Outros Insumos</option>
-                  </select>
+                  <div className="flex items-center gap-2">
+                    <span className="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+                      <ShoppingBag className="w-5 h-5" />
+                    </span>
+                    <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#332219]">
+                      {editingSale ? "Editar Venda Realizada" : "Registrar Nova Venda de Velas"}
+                    </h3>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#6E5D53] mt-1">
+                    Insira as informações da venda realizada. O valor total é calculado instantaneamente.
+                  </p>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Valor Total Pago (R$) <span className="text-[#B87333]">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={expenseForm.amount}
-                    onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
-                    placeholder="Ex: 150.00"
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden font-semibold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Quantidade
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={expenseForm.quantity}
-                    onChange={(e) => setExpenseForm({ ...expenseForm, quantity: e.target.value })}
-                    placeholder="Ex: 5"
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Unidade
-                  </label>
-                  <input
-                    type="text"
-                    value={expenseForm.unit}
-                    onChange={(e) => setExpenseForm({ ...expenseForm, unit: e.target.value })}
-                    placeholder="kg, un, ml, etc."
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Data da Compra
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={expenseForm.date}
-                    onChange={(e) => setExpenseForm({ ...expenseForm, date: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                  Fornecedor / Onde Comprou
-                </label>
-                <input
-                  type="text"
-                  value={expenseForm.supplier}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, supplier: e.target.value })}
-                  placeholder="Ex: Peter Paiva, Mercado Livre, Distribuidora local..."
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                  Observações (Opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={expenseForm.notes}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, notes: e.target.value })}
-                  placeholder="Ex: Frete incluso, material para 20 velas grandes..."
-                  className="w-full px-4 py-2 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden text-xs"
-                />
-              </div>
-
-              <div className="pt-4 border-t border-[#F4ECE1] flex justify-end gap-2.5">
                 <button
-                  type="button"
-                  onClick={() => setIsExpenseModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs text-[#6E5D53] hover:bg-[#FAF7F2] cursor-pointer"
+                  onClick={() => setIsSaleFormOpen(false)}
+                  className="p-2 rounded-2xl bg-[#FAF7F2] text-[#6E5D53] hover:text-[#332219] hover:bg-[#F4ECE1] transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                  title="Fechar formulário"
                 >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  {editingExpense ? "Salvar Alterações" : "Registrar Compra"}
+                  <X className="w-4 h-4" />
+                  <span className="hidden sm:inline">Cancelar</span>
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
 
-      {/* --- MODAL: REGISTRAR / EDITAR VENDA MANUAL --- */}
-      {isSaleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-          <div className="fixed inset-0" onClick={() => setIsSaleModalOpen(false)} />
-          <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#E8DCCF] z-10 p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#F4ECE1] mb-5">
-              <h3 className="font-serif text-2xl font-bold text-[#332219]">
-                {editingSale ? "Editar Venda" : "Registrar Nova Venda (Externa / Presencial)"}
-              </h3>
-              <button
-                onClick={() => setIsSaleModalOpen(false)}
-                className="p-1 rounded-full text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+              <form onSubmit={handleSaveSale} className="space-y-6">
+                {/* 1. Seleção do Produto e Aroma */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219]">
+                      1. Modelo da Vela <span className="text-[#B87333]">*</span>
+                    </label>
+                    <select
+                      value={saleForm.productId}
+                      onChange={(e) => handleSelectProductChange(e.target.value)}
+                      className="w-full px-4 py-3 rounded-2xl border-2 border-[#E8DCCF] bg-[#FAF7F2]/60 focus:border-emerald-600 outline-hidden font-medium text-xs sm:text-sm cursor-pointer shadow-2xs"
+                    >
+                      <option value="">Escolher do Catálogo Selumi...</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {formatCurrency(p.price)}
+                        </option>
+                      ))}
+                    </select>
 
-            <form onSubmit={handleSaveSale} className="space-y-4 text-xs sm:text-sm">
-              {/* Seleção do Produto do Catálogo ou Nome Avulso */}
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                  Vela / Produto <span className="text-[#B87333]">*</span>
-                </label>
+                    <input
+                      type="text"
+                      required
+                      value={saleForm.productName}
+                      onChange={(e) => setSaleForm({ ...saleForm, productName: e.target.value })}
+                      placeholder="Ou digite o nome personalizado (ex: Kit Presente 3 Velas, Lembrancinha...)"
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs text-[#332219] focus:border-emerald-600 outline-hidden"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219]">
+                      2. Aroma / Essência Utilizada
+                    </label>
+                    <select
+                      value={saleForm.scentName}
+                      onChange={(e) => setSaleForm({ ...saleForm, scentName: e.target.value })}
+                      className="w-full px-4 py-3 rounded-2xl border-2 border-[#E8DCCF] bg-[#FAF7F2]/60 focus:border-emerald-600 outline-hidden font-medium text-xs sm:text-sm cursor-pointer shadow-2xs"
+                    >
+                      <option value="">Nenhum / Não especificado</option>
+                      {scents.map((s) => (
+                        <option key={s.id} value={s.name}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-[#6E5D53]">
+                      Dica: Você pode selecionar uma das 14 essências oficiais da Selumi.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2. Quantidade, Valor Unitário e Total Destacado */}
+                <div className="bg-[#FAF7F2] p-4 sm:p-5 rounded-2xl border border-[#E8DCCF] grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Quantidade
+                    </label>
+                    <div className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cur = Math.max(1, (parseInt(saleForm.quantity) || 1) - 1);
+                          handleSaleQuantityChange(String(cur));
+                        }}
+                        className="w-10 h-11 bg-white border border-[#E8DCCF] rounded-l-xl font-bold text-gray-700 hover:bg-gray-100 cursor-pointer flex items-center justify-center"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={saleForm.quantity}
+                        onChange={(e) => handleSaleQuantityChange(e.target.value)}
+                        className="w-full h-11 text-center font-bold text-base bg-white border-y border-[#E8DCCF] text-[#332219] outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cur = (parseInt(saleForm.quantity) || 1) + 1;
+                          handleSaleQuantityChange(String(cur));
+                        }}
+                        className="w-10 h-11 bg-white border border-[#E8DCCF] rounded-r-xl font-bold text-gray-700 hover:bg-gray-100 cursor-pointer flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Preço Unitário (R$)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={saleForm.unitPrice}
+                      onChange={(e) => handleSaleUnitPriceChange(e.target.value)}
+                      className="w-full h-11 px-4 rounded-xl border border-[#E8DCCF] bg-white font-semibold text-sm outline-hidden focus:border-emerald-600"
+                    />
+                  </div>
+
+                  <div className="bg-emerald-600 text-white p-3.5 rounded-2xl text-center shadow-xs">
+                    <span className="block text-[11px] font-medium uppercase tracking-wider opacity-90">
+                      Total da Venda
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black">
+                      {formatCurrency(parseFloat(saleForm.totalAmount.replace(",", ".")) || 0)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3. Canal de Venda (Botoes tipo Chips de toque fácil) */}
                 <div className="space-y-2">
-                  <select
-                    value={saleForm.productId}
-                    onChange={(e) => handleSelectProductChange(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219]">
+                    3. Onde foi feita a venda? (Canal)
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(CHANNEL_LABELS) as SaleChannel[])
+                      .filter((ch) => ch !== "site")
+                      .map((ch) => {
+                        const isSelected = saleForm.channel === ch;
+                        const chInfo = CHANNEL_LABELS[ch];
+                        return (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() => setSaleForm({ ...saleForm, channel: ch })}
+                            className={`px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                              isSelected
+                                ? "bg-emerald-700 text-white border-emerald-800 shadow-xs scale-102"
+                                : "bg-white text-[#543D32] border-[#E8DCCF] hover:bg-[#FAF7F2]"
+                            }`}
+                          >
+                            <span>{chInfo.icon}</span>
+                            <span>{chInfo.label}</span>
+                            {isSelected && <Check className="w-3.5 h-3.5 ml-1" />}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                {/* 4. Forma de Pagamento */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219]">
+                    4. Como o cliente pagou?
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {PAYMENT_OPTIONS.map((opt) => {
+                      const isSelected = saleForm.paymentMethod === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSaleForm({ ...saleForm, paymentMethod: opt.id })}
+                          className={`px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                            isSelected
+                              ? "bg-[#332219] text-white border-[#332219] shadow-xs scale-102"
+                              : "bg-white text-[#543D32] border-[#E8DCCF] hover:bg-[#FAF7F2]"
+                          }`}
+                        >
+                          <span>{opt.icon}</span>
+                          <span>{opt.label}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 ml-1 text-emerald-400" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 5. Dados do Cliente e Data */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Data da Venda
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={saleForm.date}
+                      onChange={(e) => setSaleForm({ ...saleForm, date: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Nome do Cliente (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={saleForm.customerName}
+                      onChange={(e) => setSaleForm({ ...saleForm, customerName: e.target.value })}
+                      placeholder="Ex: Carla Mendes"
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      WhatsApp / Telefone (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={saleForm.customerPhone}
+                      onChange={(e) => setSaleForm({ ...saleForm, customerPhone: e.target.value })}
+                      placeholder="Ex: (47) 99999-9999"
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                {/* 6. Observações */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                    Observações / Detalhes (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={saleForm.notes}
+                    onChange={(e) => setSaleForm({ ...saleForm, notes: e.target.value })}
+                    placeholder="Ex: Cliente pediu embalagem de presente, entregue no ateliê..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden"
+                  />
+                </div>
+
+                {/* Botões de Ação */}
+                <div className="pt-4 border-t border-[#F4ECE1] flex flex-wrap items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsSaleFormOpen(false)}
+                    className="px-5 py-3 rounded-2xl text-xs sm:text-sm font-semibold text-[#6E5D53] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
                   >
-                    <option value="">Escolher do Catálogo Selumi...</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {formatCurrency(p.price)} ({p.category})
-                      </option>
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="submit"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-7 py-3 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{editingSale ? "Salvar Alterações da Venda" : "Confirmar e Registrar Venda"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* TABELA DE VENDAS */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E8DCCF] shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F4ECE1]">
+              <div>
+                <h3 className="font-serif text-xl font-bold text-[#332219]">
+                  Histórico de Vendas Realizadas
+                </h3>
+                <p className="text-xs text-[#6E5D53]">
+                  {filteredManualSales.length} venda(s) manual(is) somando {formatCurrency(totalManualSalesRevenue)}
+                </p>
+              </div>
+
+              {!isSaleFormOpen && (
+                <button
+                  onClick={handleOpenNewSale}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ Registrar Nova Venda</span>
+                </button>
+              )}
+            </div>
+
+            {filteredManualSales.length === 0 ? (
+              <div className="text-center py-12 text-[#6E5D53] space-y-2">
+                <ShoppingBag className="w-12 h-12 mx-auto text-emerald-600/40" />
+                <p className="text-sm font-semibold text-[#332219]">Nenhuma venda registrada no período selecionado.</p>
+                <p className="text-xs text-[#9C8A7E]">
+                  Clique no botão acima para cadastrar vendas feitas pelo WhatsApp, no ateliê ou em feiras.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E8DCCF] text-[#6E5D53] uppercase tracking-wider font-semibold">
+                      <th className="py-3 px-3">Data</th>
+                      <th className="py-3 px-3">Vela & Aroma</th>
+                      <th className="py-3 px-3">Qtd</th>
+                      <th className="py-3 px-3">Canal</th>
+                      <th className="py-3 px-3">Cliente</th>
+                      <th className="py-3 px-3">Pagamento</th>
+                      <th className="py-3 px-3">Total</th>
+                      <th className="py-3 px-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F4ECE1]">
+                    {filteredManualSales.map((sale) => {
+                      const chInfo = CHANNEL_LABELS[sale.channel] || { label: sale.channel, color: "bg-gray-100 text-gray-800", icon: "🏷️" };
+                      return (
+                        <tr key={sale.id} className="hover:bg-[#FAF7F2]/60 transition-colors">
+                          <td className="py-3.5 px-3 whitespace-nowrap text-[#543D32] font-medium">
+                            {sale.date ? sale.date.split("-").reverse().join("/") : "-"}
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <span className="font-bold text-[#332219] block text-xs sm:text-sm">
+                              {sale.productName}
+                            </span>
+                            {sale.scentName && (
+                              <span className="text-[11px] text-[#B87333] font-medium block">
+                                Aroma: {sale.scentName}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-3 font-semibold text-[#332219]">
+                            {sale.quantity}x
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 w-fit ${chInfo.color}`}>
+                              <span>{chInfo.icon}</span>
+                              <span>{chInfo.label}</span>
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <span className="font-medium text-[#332219] block truncate max-w-[140px]">
+                              {sale.customerName || "Venda Avulsa"}
+                            </span>
+                            {sale.customerPhone && (
+                              <span className="text-[10px] text-gray-500 block">
+                                {sale.customerPhone}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap uppercase font-semibold text-[10px] text-gray-600">
+                            {sale.paymentMethod}
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap font-bold text-sm text-emerald-700">
+                            {formatCurrency(sale.totalAmount)}
+                          </td>
+                          <td className="py-3.5 px-3 text-right whitespace-nowrap space-x-1">
+                            <button
+                              onClick={() => handleEditSale(sale)}
+                              className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                              title="Editar venda"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={async () => {
+                                if (window.confirm(`Excluir a venda de "${sale.productName}"?`)) {
+                                  await deleteManualSale(sale.id);
+                                }
+                              }}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              title="Excluir venda"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* --- ABA 3: COMPRAS DE INSUMOS (HISTÓRICO + FORM INTEGRADO) */}
+      {/* ======================================================== */}
+      {activeSubTab === "expenses" && (
+        <div className="space-y-6">
+          {/* PAINEL DE FORMULÁRIO DE INSUMO (INTEGRADO DIRETAMENTE NA PÁGINA) */}
+          {isExpenseFormOpen && (
+            <div
+              ref={expenseFormRef}
+              className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-[#B87333]/40 shadow-xl animate-fade-in"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-[#F4ECE1] mb-6">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="p-2 rounded-xl bg-amber-100 text-[#B87333]">
+                      <Package className="w-5 h-5" />
+                    </span>
+                    <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#332219]">
+                      {editingExpense ? "Editar Compra de Insumo" : "Nova Compra de Insumo / Matéria-Prima"}
+                    </h3>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#6E5D53] mt-1">
+                    Cadastre compras de ceras, essências, frascos e embalagens para manter seu custo de produção preciso.
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => setIsExpenseFormOpen(false)}
+                  className="p-2 rounded-2xl bg-[#FAF7F2] text-[#6E5D53] hover:text-[#332219] hover:bg-[#F4ECE1] transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                  title="Fechar formulário"
+                >
+                  <X className="w-4 h-4" />
+                  <span className="hidden sm:inline">Cancelar</span>
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveExpense} className="space-y-6">
+                {/* 1. Categoria do Insumo (Chips clicáveis com ícones) */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219]">
+                    1. Qual o tipo de insumo? <span className="text-[#B87333]">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((cat) => {
+                      const isSelected = expenseForm.category === cat;
+                      const catInfo = CATEGORY_LABELS[cat];
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setExpenseForm({ ...expenseForm, category: cat })}
+                          className={`p-3 rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer border text-left ${
+                            isSelected
+                              ? "bg-[#B87333] text-white border-[#9E5F28] shadow-xs scale-102"
+                              : "bg-white text-[#543D32] border-[#E8DCCF] hover:bg-[#FAF7F2]"
+                          }`}
+                        >
+                          <span className="text-base">{catInfo.icon}</span>
+                          <span className="truncate">{catInfo.label}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 ml-auto" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Descrição do Insumo + Sugestões Rápidas */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219]">
+                    2. Descrição do que foi comprado <span className="text-[#B87333]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={expenseForm.description}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
+                    placeholder="Ex: Cera de Coco T-02 5kg, Potes de Vidro 180ml, Essência Peter Paiva..."
+                    className="w-full px-4 py-3 rounded-2xl border-2 border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden text-xs sm:text-sm"
+                  />
+
+                  {/* Atalhos de preenchimento rápido com 1 clique */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] text-[#6E5D53] font-medium mr-1">Sugestões rápidas:</span>
+                    {QUICK_EXPENSE_SUGGESTIONS.map((sug, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() =>
+                          setExpenseForm((prev) => ({
+                            ...prev,
+                            description: sug.desc,
+                            category: sug.cat,
+                            unit: sug.unit,
+                            quantity: sug.qty,
+                          }))
+                        }
+                        className="text-[10px] bg-white border border-[#E8DCCF] text-[#543D32] hover:bg-[#FAF7F2] hover:border-[#B87333] px-2 py-1 rounded-lg transition-all cursor-pointer"
+                      >
+                        + {sug.desc.split("(")[0].trim()}
+                      </button>
                     ))}
-                  </select>
+                  </div>
+                </div>
 
+                {/* 3. Valores, Quantidade e Unidade */}
+                <div className="bg-[#FAF7F2] p-4 sm:p-5 rounded-2xl border border-[#E8DCCF] grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Valor Total Pago (R$) <span className="text-[#B87333]">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={expenseForm.amount}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                      placeholder="Ex: 165.00"
+                      className="w-full h-11 px-4 rounded-xl border-2 border-[#B87333] bg-white font-bold text-base text-[#332219] outline-hidden shadow-2xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Quantidade
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={expenseForm.quantity}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, quantity: e.target.value })}
+                      placeholder="Ex: 5"
+                      className="w-full h-11 px-4 rounded-xl border border-[#E8DCCF] bg-white font-semibold text-sm outline-hidden"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Unidade de Medida
+                    </label>
+                    <input
+                      type="text"
+                      value={expenseForm.unit}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, unit: e.target.value })}
+                      placeholder="kg, unidades, ml, pct..."
+                      className="w-full h-11 px-4 rounded-xl border border-[#E8DCCF] bg-white text-sm outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                {/* 4. Fornecedor, Data e Observações */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Data da Compra
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={expenseForm.date}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, date: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                      Fornecedor / Onde Comprou
+                    </label>
+                    <input
+                      type="text"
+                      value={expenseForm.supplier}
+                      onChange={(e) => setExpenseForm({ ...expenseForm, supplier: e.target.value })}
+                      placeholder="Ex: Peter Paiva, Mercado Livre, Vidraria..."
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-1">
+                    Observações Adicionais (Opcional)
+                  </label>
                   <input
                     type="text"
-                    required
-                    value={saleForm.productName}
-                    onChange={(e) => setSaleForm({ ...saleForm, productName: e.target.value })}
-                    placeholder="Ou digite o nome do produto vendido (ex: Kit 3 Velas, Lembrancinha...)"
-                    className="w-full px-4 py-2 rounded-xl border border-[#E8DCCF] bg-white text-xs focus:border-[#B87333] outline-hidden"
-                  />
-                </div>
-              </div>
-
-              {/* Essência */}
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                  Aroma / Essência
-                </label>
-                <select
-                  value={saleForm.scentName}
-                  onChange={(e) => setSaleForm({ ...saleForm, scentName: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
-                >
-                  <option value="">Nenhum / Não especificado</option>
-                  {scents.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Quantidade <span className="text-[#B87333]">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={saleForm.quantity}
-                    onChange={(e) => handleSaleQuantityChange(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden font-bold"
+                    value={expenseForm.notes}
+                    onChange={(e) => setExpenseForm({ ...expenseForm, notes: e.target.value })}
+                    placeholder="Ex: Frete incluso, suficiente para 20 velas de 180ml..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-xs sm:text-sm text-[#332219] outline-hidden"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Valor Unitário (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={saleForm.unitPrice}
-                    onChange={(e) => handleSaleUnitPriceChange(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Total da Venda (R$) <span className="text-[#B87333]">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={saleForm.totalAmount}
-                    onChange={(e) => setSaleForm({ ...saleForm, totalAmount: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#B87333] bg-emerald-50 text-emerald-800 font-bold outline-hidden"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Data da Venda
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={saleForm.date}
-                    onChange={(e) => setSaleForm({ ...saleForm, date: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Canal da Venda
-                  </label>
-                  <select
-                    value={saleForm.channel}
-                    onChange={(e) => setSaleForm({ ...saleForm, channel: e.target.value as SaleChannel })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
+                {/* Botões de Ação */}
+                <div className="pt-4 border-t border-[#F4ECE1] flex flex-wrap items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsExpenseFormOpen(false)}
+                    className="px-5 py-3 rounded-2xl text-xs sm:text-sm font-semibold text-[#6E5D53] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
                   >
-                    <option value="whatsapp">WhatsApp Direto</option>
-                    <option value="presencial">Presencial / Ateliê</option>
-                    <option value="feira">Feira / Bazar</option>
-                    <option value="instagram">Instagram Direct</option>
-                    <option value="encomenda">Encomenda Especial</option>
-                    <option value="outro">Outro Canal</option>
-                  </select>
-                </div>
+                    Cancelar
+                  </button>
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Forma de Pagamento
-                  </label>
-                  <select
-                    value={saleForm.paymentMethod}
-                    onChange={(e) => setSaleForm({ ...saleForm, paymentMethod: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden cursor-pointer"
+                  <button
+                    type="submit"
+                    className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-7 py-3 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
                   >
-                    <option value="pix">PIX</option>
-                    <option value="dinheiro">Dinheiro em Espécie</option>
-                    <option value="cartao_credito">Cartão de Crédito</option>
-                    <option value="cartao_debito">Cartão de Débito</option>
-                    <option value="outro">Outro</option>
-                  </select>
+                    <Check className="w-4 h-4" />
+                    <span>{editingExpense ? "Salvar Alterações da Compra" : "Confirmar e Salvar Insumo"}</span>
+                  </button>
                 </div>
-              </div>
+              </form>
+            </div>
+          )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Nome do Cliente (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={saleForm.customerName}
-                    onChange={(e) => setSaleForm({ ...saleForm, customerName: e.target.value })}
-                    placeholder="Ex: Ana Clara"
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                    Telefone / WhatsApp (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={saleForm.customerPhone}
-                    onChange={(e) => setSaleForm({ ...saleForm, customerPhone: e.target.value })}
-                    placeholder="Ex: (11) 99999-9999"
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
-                  />
-                </div>
-              </div>
-
+          {/* TABELA DE COMPRAS DE INSUMOS */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E8DCCF] shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F4ECE1]">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
-                  Observações (Opcional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={saleForm.notes}
-                  onChange={(e) => setSaleForm({ ...saleForm, notes: e.target.value })}
-                  placeholder="Ex: Entregue em mãos, cliente pediu laço dourado..."
-                  className="w-full px-4 py-2 rounded-xl border border-[#E8DCCF] bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden text-xs"
-                />
+                <h3 className="font-serif text-xl font-bold text-[#332219]">
+                  Compras de Insumos & Matérias-Primas
+                </h3>
+                <p className="text-xs text-[#6E5D53]">
+                  {filteredExpenses.length} compra(s) somando {formatCurrency(totalExpenses)}
+                </p>
               </div>
 
-              <div className="pt-4 border-t border-[#F4ECE1] flex justify-end gap-2.5">
+              {!isExpenseFormOpen && (
                 <button
-                  type="button"
-                  onClick={() => setIsSaleModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs text-[#6E5D53] hover:bg-[#FAF7F2] cursor-pointer"
+                  onClick={handleOpenNewExpense}
+                  className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                 >
-                  Cancelar
+                  <Plus className="w-4 h-4" />
+                  <span>+ Comprar Novo Insumo</span>
                 </button>
-                <button
-                  type="submit"
-                  className="bg-[#B87333] hover:bg-[#9E5F28] text-white px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  {editingSale ? "Salvar Alterações" : "Registrar Venda"}
-                </button>
+              )}
+            </div>
+
+            {filteredExpenses.length === 0 ? (
+              <div className="text-center py-12 text-[#6E5D53] space-y-2">
+                <Package className="w-12 h-12 mx-auto text-amber-600/40" />
+                <p className="text-sm font-semibold text-[#332219]">Nenhum insumo registrado no período selecionado.</p>
+                <p className="text-xs text-[#9C8A7E]">
+                  Clique no botão acima para registrar compras de ceras, essências, vidros e embalagens.
+                </p>
               </div>
-            </form>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E8DCCF] text-[#6E5D53] uppercase tracking-wider font-semibold">
+                      <th className="py-3 px-3">Data</th>
+                      <th className="py-3 px-3">Insumo / Matéria-Prima</th>
+                      <th className="py-3 px-3">Categoria</th>
+                      <th className="py-3 px-3">Qtd / Volume</th>
+                      <th className="py-3 px-3">Fornecedor</th>
+                      <th className="py-3 px-3">Valor Pago</th>
+                      <th className="py-3 px-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F4ECE1]">
+                    {filteredExpenses.map((exp) => {
+                      const catInfo = CATEGORY_LABELS[exp.category] || { label: exp.category, color: "bg-gray-100 text-gray-800", icon: "📦" };
+                      return (
+                        <tr key={exp.id} className="hover:bg-[#FAF7F2]/60 transition-colors">
+                          <td className="py-3.5 px-3 whitespace-nowrap text-[#543D32] font-medium">
+                            {exp.date ? exp.date.split("-").reverse().join("/") : "-"}
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <span className="font-bold text-[#332219] block text-xs sm:text-sm">
+                              {exp.description}
+                            </span>
+                            {exp.notes && (
+                              <span className="text-[11px] text-gray-500 italic block">
+                                Obs: {exp.notes}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 w-fit ${catInfo.color}`}>
+                              <span>{catInfo.icon}</span>
+                              <span>{catInfo.label}</span>
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap text-[#543D32] font-semibold">
+                            {exp.quantity} {exp.unit || "un"}
+                          </td>
+                          <td className="py-3.5 px-3 text-[#6E5D53]">
+                            {exp.supplier || "-"}
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap font-bold text-sm text-[#9E5F28]">
+                            {formatCurrency(exp.amount)}
+                          </td>
+                          <td className="py-3.5 px-3 text-right whitespace-nowrap space-x-1">
+                            <button
+                              onClick={() => handleEditExpense(exp)}
+                              className="p-1.5 rounded-lg text-gray-500 hover:text-[#B87333] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                              title="Editar despesa"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={async () => {
+                                if (window.confirm(`Excluir compra de "${exp.description}"?`)) {
+                                  await deleteExpense(exp.id);
+                                }
+                              }}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              title="Excluir despesa"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
