@@ -18,6 +18,7 @@ export type DbProduct = {
   name: string;
   subtitle: string | null;
   price: number | string;
+  cost_price: number | string | null;
   description: string | null;
   details: string[] | null;
   image_url: string | null;
@@ -115,6 +116,7 @@ export function fromDbProduct(r: DbProduct): Product {
     name: r.name,
     subtitle: r.subtitle ?? undefined,
     price: Number(r.price),
+    costPrice: r.cost_price !== null && r.cost_price !== undefined ? Number(r.cost_price) : undefined,
     description: r.description ?? "",
     details: Array.isArray(r.details) ? r.details : [],
     imageUrl: r.image_url ?? "",
@@ -132,6 +134,7 @@ export function toDbProduct(p: Product, sortOrder = 0): DbProduct {
     name: p.name,
     subtitle: p.subtitle ?? null,
     price: p.price,
+    cost_price: p.costPrice ?? null,
     description: p.description ?? null,
     details: p.details ?? [],
     image_url: p.imageUrl ?? null,

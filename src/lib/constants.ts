@@ -6,6 +6,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: "Jardim",
     subtitle: "Vela botânica esculpida em cera vegetal",
     price: 50.0,
+    costPrice: 17.5,
     description: "Inspirada na delicadeza de um refúgio natural. Uma peça artística rica em relevos botânicos e folhagens que iluminam o ambiente com serenidade e afeto.",
     details: [
       "100% Cera Vegetal de Soja e Coco",
@@ -24,6 +25,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: "Rosa",
     subtitle: "Escultura clássica com pétalas aveludadas",
     price: 50.0,
+    costPrice: 17.5,
     description: "Uma verdadeira obra de arte em formato de rosa desabrochando. Transmite romantismo, requinte e ternura, transformando qualquer canto em um espaço poético.",
     details: [
       "Modelagem floral detalhada pétala por pétala",
@@ -42,6 +44,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: "Flor",
     subtitle: "Delicadeza geométrica e charme botânico",
     price: 50.0,
+    costPrice: 17.5,
     description: "Com traços suaves e desenho acolhedor, a vela Flor traz leveza e calma. Aquece o olhar e dissipa as tensões da rotina através de uma chama mansa e acolhedora.",
     details: [
       "Design floral contemporâneo e elegante",
@@ -60,6 +63,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: "Vidro pequeno",
     subtitle: "Aconchego intimista com tampa protetora",
     price: 25.0,
+    costPrice: 8.75,
     description: "O tamanho perfeito para os seus rituais diários de autocuidado, leitura ou meditação. Vem em pote de vidro âmbar/transparente com tampa para conservar o perfume.",
     details: [
       "Recipiente de vidro reutilizável com tampa",
@@ -78,6 +82,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: "Vidro grande",
     subtitle: "Presença marcante e difusão envolvente",
     price: 35.0,
+    costPrice: 12.25,
     description: "Para quem deseja preencher salas, quartos amplos e momentos especiais com uma atmosfera mágica e duradoura. Queima prolongada que abraça todo o lar.",
     details: [
       "Recipiente de vidro encorpado de alta resistência térmica",

@@ -186,6 +186,7 @@ export default function AdminPage() {
       name: "",
       subtitle: "",
       price: 50.0,
+      costPrice: 17.5,
       description: "",
       details: ["100% Cera Vegetal de Soja e Coco", "Pavio 100% algodão"],
       imageUrl: "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=900&q=80",
@@ -1124,6 +1125,54 @@ export default function AdminPage() {
                     placeholder="Ex: Coleção Floral"
                     className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] text-sm bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
+                    Custo de Produção (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editingProduct.costPrice || ""}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        costPrice: e.target.value === "" ? undefined : parseFloat(e.target.value) || undefined,
+                      })
+                    }
+                    placeholder="Ex: 17.50"
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] text-sm bg-[#FAF7F2]/40 focus:border-[#B87333] outline-hidden"
+                  />
+                  <span className="text-[10px] text-[#9C8A7E] mt-1 block">
+                    Opcional. Usado para calcular margem, ROI e preço sugerido.
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#332219] mb-1">
+                    Margem Estimada
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      readOnly
+                      value={editingProduct.costPrice && editingProduct.price > 0
+                        ? `${(((editingProduct.price - editingProduct.costPrice) / editingProduct.price) * 100).toFixed(1)}%`
+                        : editingProduct.costPrice
+                        ? "Preço inválido"
+                        : "—"}
+                      className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] text-sm bg-[#F4ECE1] text-[#6E5D53] outline-hidden"
+                    />
+                    {editingProduct.costPrice && editingProduct.price > 0 && editingProduct.costPrice >= editingProduct.price && (
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-red-600">
+                        ⚠ Custo ≥ Preço
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 

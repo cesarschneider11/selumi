@@ -29,9 +29,11 @@ import {
   MapPin,
   Clock,
   ChevronDown,
+  Calculator,
+  Target,
 } from "lucide-react";
 import { useCatalog } from "@/context/CatalogContext";
-import { FinancialExpense, FinancialSale, ExpenseCategory, SaleChannel } from "@/types";
+import { FinancialExpense, FinancialSale, ExpenseCategory, SaleChannel, Product } from "@/types";
 
 const CATEGORY_LABELS: Record<ExpenseCategory, { label: string; color: string; icon: string }> = {
   cera: { label: "Cera Vegetal", color: "bg-amber-100 text-amber-800 border-amber-200", icon: "🕯️" },
@@ -87,7 +89,7 @@ export const FinancialManager: React.FC = () => {
   } = useCatalog();
 
   // Tab interna: Resumo/DRE, Vendas ou Despesas
-  const [activeSubTab, setActiveSubTab] = useState<"overview" | "sales" | "expenses">("overview");
+  const [activeSubTab, setActiveSubTab] = useState<"overview" | "sales" | "expenses" | "analysis" | "calculator">("overview");
 
   // Filtro de Período
   const currentMonthStr = useMemo(() => {
@@ -139,6 +141,53 @@ export const FinancialManager: React.FC = () => {
     customerPhone: "",
     notes: "",
   });
+
+  // Estados da Calculadora de Preço
+  const [calculatorForm, setCalculatorForm] = useState({
+    costPrice: 17.5,
+    targetMargin: 65,
+    rounding: "90" as "none" | "90" | "99" | "50" | "00",
+    compareProductId: "",
+  });
+
+  const calculatorRoundOptions = [
+    { value: "none" as const, label: "Sem arredondamento", icon: "🔢" },
+    { value: "90" as const, label: "Terminar em 90", icon: "💰" },
+    { value: "99" as const, label: "Terminar em 99", icon: "💰" },
+    { value: "50" as const, label: "Terminar em 50", icon: "💰" },
+    { value: "00" as const, label: "Terminar em 00", icon: "💰" },
+  ];
+
+  const rawSuggestedPrice = useMemo(() => {
+    if (calculatorForm.costPrice <= 0) return 0;
+    return calculatorForm.costPrice / (1 - calculatorForm.targetMargin / 100);
+  }, [calculatorForm.costPrice, calculatorForm.targetMargin]);
+
+  const suggestedPrice = useMemo(() => {
+    const raw = rawSuggestedPrice;
+    switch (calculatorForm.rounding) {
+      case "90":
+        return Math.floor(raw * 10) / 10 + 0.9;
+      case "99":
+        return Math.floor(raw) + 0.99;
+      case "50":
+        return Math.floor(raw * 2) / 2 + 0.5;
+      case "00":
+        return Math.ceil(raw);
+      default:
+        return raw;
+    }
+  }, [rawSuggestedPrice, calculatorForm.rounding]);
+
+  const roi = useMemo(() => {
+    if (calculatorForm.costPrice <= 0) return 0;
+    return ((suggestedPrice - calculatorForm.costPrice) / calculatorForm.costPrice) * 100;
+  }, [suggestedPrice, calculatorForm.costPrice]);
+
+  const selectedProduct = useMemo(() => {
+    if (!calculatorForm.compareProductId) return null;
+    return products.find((p) => p.id === calculatorForm.compareProductId) || null;
+  }, [products, calculatorForm.compareProductId]);
 
   // Formatação de Moeda
   const formatCurrency = (val: number) =>
@@ -254,6 +303,100 @@ export const FinancialManager: React.FC = () => {
     }
     return map;
   }, [filteredManualSales, includeSiteOrders, totalSiteOrdersRevenue]);
+
+  // ===== ANÁLISE DE PRODUTOS (ROI, Margem, Custo) =====
+  const productAnalysis = useMemo(() => {
+    return products
+      .filter((p) => p.available)
+      .map((p) => {
+        const cost = p.costPrice ?? p.price * 0.35; // fallback 35% se não informado
+        const revenue = p.price;
+        const profit = revenue - cost;
+        const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
+        const roi = cost > 0 ? (profit / cost) * 100 : 0;
+        const isEstimated = p.costPrice === undefined;
+
+        // Vendas no período filtrado para este produto
+        const manualSalesForProduct = filteredManualSales.filter(
+          (s) => s.productId === p.id || s.productName === p.name
+        );
+        const siteOrdersForProduct = filteredSiteOrders.filter((o) =>
+          o.items?.some((it: any) => it.product?.id === p.id || it.product?.name === p.name)
+        );
+
+        const unitsSoldManual = manualSalesForProduct.reduce((acc, s) => acc + (Number(s.quantity) || 0), 0);
+        const unitsSoldSite = siteOrdersForProduct.reduce((acc, o) =>
+          acc + (o.items?.reduce((sAcc: number, it: any) => {
+            if (it.product?.id === p.id || it.product?.name === p.name) return sAcc + it.quantity;
+            return sAcc;
+          }, 0) || 0), 0);
+        const totalUnitsSold = unitsSoldManual + unitsSoldSite;
+
+        const revenueManual = manualSalesForProduct.reduce((acc, s) => acc + (Number(s.totalAmount) || 0), 0);
+        const revenueSite = siteOrdersForProduct.reduce((acc, o) =>
+          acc + (o.items?.reduce((sAcc: number, it: any) => {
+            if (it.product?.id === p.id || it.product?.name === p.name) return sAcc + it.quantity * it.unitPrice;
+            return sAcc;
+          }, 0) || 0), 0);
+        const totalRevenueProduct = revenueManual + revenueSite;
+        const totalCostProduct = totalUnitsSold * cost;
+        const totalProfitProduct = totalRevenueProduct - totalCostProduct;
+
+        return {
+          product: p,
+          cost,
+          revenue,
+          profit,
+          margin,
+          roi,
+          isEstimated,
+          totalUnitsSold,
+          totalRevenueProduct,
+          totalCostProduct,
+          totalProfitProduct,
+        };
+      })
+      .sort((a, b) => b.totalProfitProduct - a.totalProfitProduct); // ordenar por lucro total desc
+  }, [products, filteredManualSales, filteredSiteOrders]);
+
+  // Custos Fixos Mensais (equipamento + marketing + outros com qty=1)
+  const fixedMonthlyCosts = useMemo(() => {
+    const fixedCategories: ExpenseCategory[] = ["equipamento", "marketing", "outros"];
+    return filteredExpenses
+      .filter((e) => fixedCategories.includes(e.category) && (e.quantity || 1) === 1)
+      .reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  }, [filteredExpenses]);
+
+  // Break-even: qtd velas para cobrir custos fixos
+  const avgMarginPerCandle = useMemo(() => {
+    const withCost = productAnalysis.filter((p) => !p.isEstimated || p.cost > 0);
+    if (withCost.length === 0) return 0;
+    const totalProfit = withCost.reduce((acc, p) => acc + p.profit, 0);
+    return totalProfit / withCost.length;
+  }, [productAnalysis]);
+
+  const breakEvenUnits = useMemo(() => {
+    if (avgMarginPerCandle <= 0) return null;
+    return Math.ceil(fixedMonthlyCosts / avgMarginPerCandle);
+  }, [fixedMonthlyCosts, avgMarginPerCandle]);
+
+  // Custo médio por vela (ponderado por vendas)
+  const avgCostPerCandle = useMemo(() => {
+    const soldProducts = productAnalysis.filter((p) => p.totalUnitsSold > 0);
+    if (soldProducts.length === 0) return 0;
+    const totalCost = soldProducts.reduce((acc, p) => acc + p.totalCostProduct, 0);
+    const totalUnits = soldProducts.reduce((acc, p) => acc + p.totalUnitsSold, 0);
+    return totalUnits > 0 ? totalCost / totalUnits : 0;
+  }, [productAnalysis]);
+
+  // Margem média ponderada
+  const avgMarginPct = useMemo(() => {
+    const soldProducts = productAnalysis.filter((p) => p.totalUnitsSold > 0);
+    if (soldProducts.length === 0) return profitMargin; // fallback para margem geral
+    const totalRevenue = soldProducts.reduce((acc, p) => acc + p.totalRevenueProduct, 0);
+    const totalProfit = soldProducts.reduce((acc, p) => acc + p.totalProfitProduct, 0);
+    return totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0;
+  }, [productAnalysis, profitMargin]);
 
   // Handlers para Despesa
   const handleOpenNewExpense = () => {
@@ -623,7 +766,7 @@ export const FinancialManager: React.FC = () => {
         </div>
       </div>
 
-      {/* --- SUB-NAVEGAÇÃO INTERNA (DRE / VENDAS / INSUMOS) --- */}
+      {/* --- SUB-NAVEGAÇÃO INTERNA (DRE / VENDAS / INSUMOS / ANÁLISE / CALCULADORA) --- */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8DCCF] pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -661,17 +804,47 @@ export const FinancialManager: React.FC = () => {
             <Package className="w-4 h-4 text-amber-600" />
             <span>Compras de Insumos ({filteredExpenses.length})</span>
           </button>
+
+          <button
+            onClick={() => setActiveSubTab("analysis")}
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              activeSubTab === "analysis"
+                ? "bg-[#B87333] text-white shadow-xs"
+                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
+            }`}
+          >
+            <TrendingUp className="w-4 h-4 text-[#B87333]" />
+            <span>Análise de Produtos</span>
+          </button>
+
+          <button
+            onClick={() => setActiveSubTab("calculator")}
+            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              activeSubTab === "calculator"
+                ? "bg-[#332219] text-white shadow-xs"
+                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
+            }`}
+          >
+            <Calculator className="w-4 h-4 text-[#B87333]" />
+            <span>Calculadora de Preço</span>
+          </button>
         </div>
 
         {/* Busca por texto */}
-        {(activeSubTab === "sales" || activeSubTab === "expenses") && (
+        {(activeSubTab === "sales" || activeSubTab === "expenses" || activeSubTab === "analysis") && (
           <div className="relative w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={activeSubTab === "sales" ? "Buscar vela, aroma ou cliente..." : "Buscar insumo ou fornecedor..."}
+              placeholder={
+                activeSubTab === "sales"
+                  ? "Buscar vela, aroma ou cliente..."
+                  : activeSubTab === "analysis"
+                  ? "Buscar produto..."
+                  : "Buscar insumo ou fornecedor..."
+              }
               className="w-full sm:w-64 pl-8 pr-3 py-2 text-xs rounded-xl border border-[#E8DCCF] bg-white text-[#332219] focus:border-[#B87333] outline-hidden shadow-2xs"
             />
           </div>
@@ -825,12 +998,388 @@ export const FinancialManager: React.FC = () => {
                 })}
               </div>
             </div>
+</div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* --- ABA NOVA: ANÁLISE DE PRODUTOS (ROI, Margem, Custo) --- */}
+      {/* ======================================================== */}
+      {activeSubTab === "analysis" && (
+        <div className="space-y-6 animate-fade-in">
+          {/* KPIs de Produto */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs">
+              <div className="flex items-center justify-between text-[#B87333] mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Produtos Ativos</span>
+                <span className="p-2 rounded-2xl bg-[#FAF7F2] text-[#B87333]"><Package className="w-4 h-4" /></span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold text-[#332219]">{products.filter(p => p.available).length}</div>
+              <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53]">
+                {products.filter(p => p.available && p.costPrice).length} com custo informado
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs">
+              <div className="flex items-center justify-between text-[#B87333] mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Custo Médio / Vela</span>
+                <span className="p-2 rounded-2xl bg-[#FAF7F2] text-[#B87333]"><DollarSign className="w-4 h-4" /></span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold text-[#332219]">{formatCurrency(avgCostPerCandle)}</div>
+              <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53]">
+                Ponderado por vendas do período
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs">
+              <div className="flex items-center justify-between text-emerald-700 mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Margem Média Ponderada</span>
+                <span className="p-2 rounded-2xl bg-emerald-50 text-emerald-600"><TrendingUp className="w-4 h-4" /></span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold text-emerald-700">{avgMarginPct.toFixed(1)}%</div>
+              <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53]">
+                Lucro / Receita dos produtos vendidos
+              </div>
+            </div>
+
+            <div
+              className={`rounded-3xl p-5 border shadow-2xs ${
+                breakEvenUnits ? "bg-amber-50/70 border-amber-200" : "bg-gray-50/70 border-gray-200"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Break-even Mensal</span>
+                <span className="p-2 rounded-2xl bg-amber-50 text-amber-600"><Target className="w-4 h-4" /></span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-bold text-amber-700">
+                {breakEvenUnits ? breakEvenUnits : "—"}
+              </div>
+              <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53]">
+                {breakEvenUnits
+                  ? `Vendas para cobrir R$ ${fixedMonthlyCosts.toFixed(2)} custos fixos`
+                  : "Margem insuficiente ou sem custos fixos"}
+              </div>
+            </div>
+          </div>
+
+          {/* Tabela de Análise por Produto */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E8DCCF] shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F4ECE1]">
+              <div>
+                <h3 className="font-serif text-xl font-bold text-[#332219] flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-[#B87333]" />
+                  <span>Análise de Rentabilidade por Produto</span>
+                </h3>
+                <p className="text-xs text-[#6E5D53]">
+                  {productAnalysis.length} produto(s) — Ordenado por lucro total no período
+                </p>
+              </div>
+              <span className="text-[11px] text-[#6E5D53] font-medium bg-[#FAF7F2] px-3 py-1 rounded-full border border-[#E8DCCF]">
+                {periodFilter === "all" ? "Histórico Total" : periodFilter}
+              </span>
+            </div>
+
+            {productAnalysis.length === 0 ? (
+              <p className="text-xs text-gray-500 py-6 text-center italic">Nenhum produto cadastrado.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs sm:text-sm">
+                  <thead>
+                    <tr className="text-left text-[#6E5D53] border-b border-[#E8DCCF]">
+                      <th className="pb-2 font-semibold">Produto</th>
+                      <th className="pb-2 font-semibold text-right">Preço</th>
+                      <th className="pb-2 font-semibold text-right">Custo</th>
+                      <th className="pb-2 font-semibold text-right">Lucro/Un</th>
+                      <th className="pb-2 font-semibold text-right">Margem</th>
+                      <th className="pb-2 font-semibold text-right">ROI</th>
+                      <th className="pb-2 font-semibold text-right">Vendidas</th>
+                      <th className="pb-2 font-semibold text-right">Receita</th>
+                      <th className="pb-2 font-semibold text-right">Lucro Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {productAnalysis.map((item, idx) => (
+                      <tr key={item.product.id} className={`border-b border-[#F4ECE1]/50 ${idx % 2 === 0 ? "bg-[#FAF7F2]/30" : ""}`}>
+                        <td className="py-3 font-medium text-[#332219]">
+                          <div className="flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-xl bg-[#EADBC8] flex items-center justify-center text-[#B87333] text-[10px] font-bold overflow-hidden">
+                              {item.product.name.slice(0, 2).toUpperCase()}
+                            </span>
+                            <div>
+                              <span className="block">{item.product.name}</span>
+                              {item.isEstimated && (
+                                <span className="text-[10px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Custo estimado (35%)</span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#332219]">{formatCurrency(item.revenue)}</td>
+                        <td className="py-3 text-right text-[#6E5D53]">{formatCurrency(item.cost)}</td>
+                        <td className="py-3 text-right font-semibold text-emerald-700">{formatCurrency(item.profit)}</td>
+                        <td className="py-3 text-right">
+                          <span className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${item.margin >= 50 ? "bg-emerald-100 text-emerald-800" : item.margin >= 30 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"}`}>
+                            {item.margin.toFixed(1)}%
+                          </span>
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#B87333]">{item.roi.toFixed(0)}%</td>
+                        <td className="py-3 text-right text-[#6E5D53]">{item.totalUnitsSold}</td>
+                        <td className="py-3 text-right font-medium text-[#332219]">{formatCurrency(item.totalRevenueProduct)}</td>
+                        <td className={`py-3 text-right font-bold ${item.totalProfitProduct >= 0 ? "text-emerald-700" : "text-red-700"}`}>{formatCurrency(item.totalProfitProduct)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Resumo de Custos Fixos & Break-even */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E8DCCF] shadow-2xs">
+            <h3 className="font-serif text-lg font-bold text-[#332219] flex items-center gap-2 mb-4">
+              <Target className="w-5 h-5 text-amber-600" />
+              <span>Ponto de Equilíbrio (Break-even) & Custos Fixos</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="p-4 bg-amber-50/50 rounded-2xl border border-amber-100">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-900 mb-1">Custos Fixos Mensais</div>
+                <div className="text-2xl font-bold text-amber-800">{formatCurrency(fixedMonthlyCosts)}</div>
+                <div className="text-[11px] text-amber-700 mt-1">Equipamento + Marketing + Outros (qty=1)</div>
+              </div>
+              <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100">
+                <div className="text-xs font-bold uppercase tracking-wider text-emerald-900 mb-1">Margem Média / Vela</div>
+                <div className="text-2xl font-bold text-emerald-800">{formatCurrency(avgMarginPerCandle)}</div>
+                <div className="text-[11px] text-emerald-700 mt-1">Lucro unitário médio ponderado</div>
+              </div>
+              <div className="p-4 bg-blue-50/50 rounded-2xl border border-blue-100">
+                <div className="text-xs font-bold uppercase tracking-wider text-blue-900 mb-1">Velas para Break-even</div>
+                <div className="text-2xl font-bold text-blue-800">{breakEvenUnits || "∞"}</div>
+                <div className="text-[11px] text-blue-700 mt-1">
+                  {breakEvenUnits
+                    ? `Venda ${breakEvenUnits} velas/mês para empatar`
+                    : "Configure custos fixos e margem positiva"}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
       {/* ======================================================== */}
-      {/* --- ABA 2: VENDAS REALIZADAS (HISTÓRICO + FORM INTEGRADO) */}
+      {/* --- ABA NOVA: CALCULADORA DE PREÇO --- */}
+      {/* ======================================================== */}
+      {activeSubTab === "calculator" && (
+        <div className="space-y-6 animate-fade-in">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E8DCCF] shadow-2xs">
+            <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#F4ECE1]">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="p-2 rounded-xl bg-[#B87333] text-white"><Calculator className="w-5 h-5" /></span>
+                  <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#332219]">Calculadora de Preço Ideal</h3>
+                </div>
+                <p className="text-xs sm:text-sm text-[#6E5D53] mt-1">
+                  Descubra o preço de venda ideal baseado no seu custo de produção e margem desejada.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Inputs */}
+              <div className="space-y-5">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-2 flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-[#B87333]" />
+                    <span>Custo Unitário de Produção (R$)</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={calculatorForm.costPrice}
+                    onChange={(e) => setCalculatorForm({ ...calculatorForm, costPrice: parseFloat(e.target.value) || 0 })}
+                    className="w-full px-4 py-3 rounded-xl border-2 border-[#E8DCCF] bg-white text-lg font-semibold text-[#332219] focus:border-[#B87333] outline-hidden"
+                    placeholder="Ex: 17.50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-2 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-emerald-600" />
+                    <span>Margem de Lucro Desejada (%)</span>
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min="10"
+                      max="90"
+                      step="1"
+                      value={calculatorForm.targetMargin}
+                      onChange={(e) => setCalculatorForm({ ...calculatorForm, targetMargin: parseInt(e.target.value) })}
+                      className="flex-1 h-2 bg-[#E8DCCF] rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                    />
+                    <span className="w-16 text-right text-lg font-bold text-emerald-700">{calculatorForm.targetMargin}%</span>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    {[30, 40, 50, 60, 65, 70].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setCalculatorForm({ ...calculatorForm, targetMargin: m })}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                          calculatorForm.targetMargin === m
+                            ? "bg-emerald-700 text-white shadow-xs"
+                            : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
+                        }`}
+                      >
+                        {m}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-2 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#B87333]" />
+                    <span>Arredondamento Comercial</span>
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {calculatorRoundOptions.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setCalculatorForm({ ...calculatorForm, rounding: opt.value })}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                          calculatorForm.rounding === opt.value
+                            ? "bg-[#332219] text-white shadow-xs"
+                            : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
+                        }`}
+                      >
+                        <span>{opt.icon}</span>
+                        <span>{opt.label}</span>
+                        {calculatorForm.rounding === opt.value && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#F4ECE1]">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#332219] mb-2">
+                    Comparar com Produtos Existentes
+                  </label>
+                  <select
+                    value={calculatorForm.compareProductId}
+                    onChange={(e) => setCalculatorForm({ ...calculatorForm, compareProductId: e.target.value })}
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-sm text-[#332219] focus:border-[#B87333] outline-hidden"
+                  >
+                    <option value="">— Selecionar produto para comparar —</option>
+                    {products.filter((p): p is Product & { costPrice: number } => p.available && p.costPrice !== undefined).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — Custo: {formatCurrency(p.costPrice)} | Preço: {formatCurrency(p.price)} | Margem: {((p.price - p.costPrice) / p.price * 100).toFixed(1)}%
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Result Card */}
+              <div className="bg-gradient-to-br from-[#FAF7F2] to-white rounded-3xl p-6 border-2 border-[#B87333]/20 shadow-xl">
+                <div className="text-center mb-6">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53] block mb-1">PREÇO SUGERIDO</span>
+                  <div className="text-4xl sm:text-5xl font-black text-[#B87333]">{formatCurrency(suggestedPrice)}</div>
+                  <div className="mt-2 text-sm text-[#6E5D53]">
+                    {calculatorForm.rounding !== "none" && suggestedPrice !== rawSuggestedPrice && (
+                      <span className="text-amber-600">Arredondado de {formatCurrency(rawSuggestedPrice)}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-xs sm:text-sm">
+                  <div className="p-3 bg-white rounded-xl border border-[#E8DCCF] flex justify-between">
+                    <span className="text-[#6E5D53]">Custo Unitário</span>
+                    <span className="font-semibold text-[#332219]">{formatCurrency(calculatorForm.costPrice)}</span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-[#E8DCCF] flex justify-between">
+                    <span className="text-[#6E5D53]">Margem Desejada</span>
+                    <span className="font-semibold text-emerald-700">{calculatorForm.targetMargin}%</span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-[#E8DCCF] flex justify-between">
+                    <span className="text-[#6E5D53]">Lucro Unitário (Bruto)</span>
+                    <span className="font-semibold text-emerald-700">{formatCurrency(rawSuggestedPrice - calculatorForm.costPrice)}</span>
+                  </div>
+                  <div className="p-3 bg-white rounded-xl border border-[#E8DCCF] flex justify-between">
+                    <span className="text-[#6E5D53]">ROI</span>
+                    <span className="font-semibold text-[#B87333]">{roi.toFixed(0)}%</span>
+                  </div>
+                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 flex justify-between">
+                    <span className="text-emerald-900 font-medium">Preço Final (arredondado)</span>
+                    <span className="font-bold text-emerald-800">{formatCurrency(suggestedPrice)}</span>
+                  </div>
+                </div>
+
+                {calculatorForm.compareProductId && selectedProduct && (
+                  <div className="mt-6 pt-4 border-t border-[#E8DCCF]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53] block mb-3">Comparação com Produto Selecionado</span>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="p-3 bg-white rounded-xl border border-[#E8DCCF]">
+                        <div className="text-[#6E5D53] mb-1">Seu Produto Atual</div>
+                        <div className="font-semibold text-[#332219]">{formatCurrency(selectedProduct.price)}</div>
+                        <div className="text-[10px] text-[#6E5D53]">Margem: {selectedProduct.costPrice ? ((selectedProduct.price - selectedProduct.costPrice) / selectedProduct.price * 100).toFixed(1) : "—"}%</div>
+                      </div>
+                      <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                        <div className="text-emerald-900 mb-1">Preço Sugerido</div>
+                        <div className="font-semibold text-emerald-800">{formatCurrency(suggestedPrice)}</div>
+                        <div className="text-[10px] text-emerald-700">Margem: {calculatorForm.targetMargin}%</div>
+                      </div>
+                      <div className="p-3 bg-white rounded-xl border border-[#E8DCCF]">
+                        <div className="text-[#6E5D53] mb-1">Diferença</div>
+                        <div className={`font-semibold ${suggestedPrice > selectedProduct.price ? "text-emerald-700" : "text-red-700"}`}>
+                          {suggestedPrice > selectedProduct.price ? "+" : ""}{formatCurrency(suggestedPrice - selectedProduct.price)}
+                        </div>
+                      </div>
+                      <div className="p-3 bg-white rounded-xl border border-[#E8DCCF]">
+                        <div className="text-[#6E5D53] mb-1">Vantagem/Desvantagem</div>
+                        <div className="text-[10px] text-[#6E5D53]">
+                          {suggestedPrice > selectedProduct.price
+                            ? "Preço maior — mais lucro, pode reduzir competitividade"
+                            : "Preço menor — mais competitivo, reduz margem"}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Dicas Rápidas */}
+          <div className="bg-white rounded-3xl p-5 border border-[#E8DCCF] shadow-2xs">
+            <h4 className="font-serif text-lg font-bold text-[#332219] flex items-center gap-2 mb-4">
+              <Sparkles className="w-5 h-5 text-[#B87333]" />
+              <span>Dicas para Precificação na Selumi</span>
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
+                <div className="font-semibold text-emerald-900 mb-1 flex items-center gap-1"><TrendingUp className="w-3.5 h-3.5" /> Margem Mínima</div>
+                <div className="text-emerald-800">Mantenha ≥ 50% para cobrir imprevistos, comissão de marketplace e sazonalidade.</div>
+              </div>
+              <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-100">
+                <div className="font-semibold text-amber-900 mb-1 flex items-center gap-1"><Target className="w-3.5 h-3.5" /> ROI Alvo</div>
+                <div className="text-amber-800">Busque ROI ≥ 100% (dobrar o investimento). Abaixo disso, o caixa aperta.</div>
+              </div>
+              <div className="p-3 bg-blue-50/50 rounded-xl border border-blue-100">
+                <div className="font-semibold text-blue-900 mb-1 flex items-center gap-1"><Calculator className="w-3.5 h-3.5" /> Psicológico</div>
+                <div className="text-blue-800">Preços terminados em 90 ou 99 vendem melhor (ex: R$ 89,90 vs R$ 90,00).</div>
+              </div>
+              <div className="p-3 bg-purple-50/50 rounded-xl border border-purple-100">
+                <div className="font-semibold text-purple-900 mb-1 flex items-center gap-1"><Package className="w-3.5 h-3.5" /> Kit/Bundle</div>
+                <div className="text-purple-800">Crie combos (3 velas + caixa) para aumentar ticket médio e escoar estoque.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* --- ABA 2: VENDAS REALIZADAS (HISTÓRICO + FORM INTEGRADO) --- */}
       {/* ======================================================== */}
       {activeSubTab === "sales" && (
         <div className="space-y-6">
