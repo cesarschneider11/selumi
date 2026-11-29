@@ -1,8 +1,24 @@
-﻿"use client";
+"use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { Product, Scent, CartItem, StoreConfig, PaymentMethod, OrderData, OrderStatus } from "@/types";
-import { INITIAL_PRODUCTS, INITIAL_SCENTS, INITIAL_CONFIG } from "@/lib/constants";
+import {
+  Product,
+  Scent,
+  CartItem,
+  StoreConfig,
+  PaymentMethod,
+  OrderData,
+  OrderStatus,
+  FinancialExpense,
+  FinancialSale,
+} from "@/types";
+import {
+  INITIAL_PRODUCTS,
+  INITIAL_SCENTS,
+  INITIAL_CONFIG,
+  INITIAL_EXPENSES,
+  INITIAL_MANUAL_SALES,
+} from "@/lib/constants";
 
 interface CatalogContextType {
   products: Product[];
@@ -19,6 +35,17 @@ interface CatalogContextType {
   lastCompletedOrder: OrderData | null;
   isSuccessModalOpen: boolean;
   isLoading: boolean;
+
+  // Financeiro
+  expenses: FinancialExpense[];
+  manualSales: FinancialSale[];
+  addExpense: (expense: Omit<FinancialExpense, "id" | "createdAt">) => Promise<void>;
+  updateExpense: (expense: FinancialExpense) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
+  addManualSale: (sale: Omit<FinancialSale, "id" | "createdAt">) => Promise<void>;
+  updateManualSale: (sale: FinancialSale) => Promise<void>;
+  deleteManualSale: (id: string) => Promise<void>;
+  clearFinancialData: () => Promise<void>;
 
   addToCart: (product: Product, scent: Scent, quantity: number) => void;
   updateQuantity: (cartItemId: string, newQuantity: number) => void;
@@ -63,6 +90,8 @@ const CatalogContext = createContext<CatalogContextType | undefined>(undefined);
 const STORAGE_KEYS = {
   CART: "selumi_cart_v1",
   ADMIN_AUTH: "selumi_admin_auth_v1",
+  EXPENSES: "selumi_financial_expenses_v1",
+  MANUAL_SALES: "selumi_financial_sales_v1",
 };
 
 async function api(path: string, options?: RequestInit) {
@@ -85,6 +114,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [config, setConfig] = useState<StoreConfig>(INITIAL_CONFIG);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<OrderData[]>([]);
+  const [expenses, setExpenses] = useState<FinancialExpense[]>(INITIAL_EXPENSES);
+  const [manualSales, setManualSales] = useState<FinancialSale[]>(INITIAL_MANUAL_SALES);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -115,6 +146,10 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (savedCart) setCart(JSON.parse(savedCart));
       const savedAdminAuth = sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH);
       if (savedAdminAuth === "true") setIsAdminLoggedIn(true);
+      const savedExpenses = localStorage.getItem(STORAGE_KEYS.EXPENSES);
+      if (savedExpenses) setExpenses(JSON.parse(savedExpenses));
+      const savedSales = localStorage.getItem(STORAGE_KEYS.MANUAL_SALES);
+      if (savedSales) setManualSales(JSON.parse(savedSales));
     } catch (e) {
       console.error("Erro ao carregar dados locais:", e);
     } finally {
@@ -127,6 +162,16 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!isLoaded) return;
     try { localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(cart)); } catch (e) { console.error(e); }
   }, [cart, isLoaded]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    try { localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses)); } catch (e) { console.error(e); }
+  }, [expenses, isLoaded]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    try { localStorage.setItem(STORAGE_KEYS.MANUAL_SALES, JSON.stringify(manualSales)); } catch (e) { console.error(e); }
+  }, [manualSales, isLoaded]);
 
   const addToCart = (product: Product, scent: Scent, quantity: number) => {
     const cartItemId = `${product.id}__${scent.id}`;
@@ -299,7 +344,47 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try { await api("/api/admin/seed", { method: "POST" }); await refreshCatalog(); } catch (e) { console.error(e); }
   };
 
-  const exportCatalogData = (): string => JSON.stringify({ products, scents, config }, null, 2);
+  const addExpense = async (exp: Omit<FinancialExpense, "id" | "createdAt">) => {
+    const newExp: FinancialExpense = {
+      ...exp,
+      id: `exp-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setExpenses((prev) => [newExp, ...prev]);
+  };
+
+  const updateExpense = async (exp: FinancialExpense) => {
+    setExpenses((prev) => prev.map((item) => (item.id === exp.id ? exp : item)));
+  };
+
+  const deleteExpense = async (id: string) => {
+    setExpenses((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const addManualSale = async (sale: Omit<FinancialSale, "id" | "createdAt">) => {
+    const newSale: FinancialSale = {
+      ...sale,
+      id: `sale-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setManualSales((prev) => [newSale, ...prev]);
+  };
+
+  const updateManualSale = async (sale: FinancialSale) => {
+    setManualSales((prev) => prev.map((item) => (item.id === sale.id ? sale : item)));
+  };
+
+  const deleteManualSale = async (id: string) => {
+    setManualSales((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const clearFinancialData = async () => {
+    setExpenses([]);
+    setManualSales([]);
+  };
+
+  const exportCatalogData = (): string =>
+    JSON.stringify({ products, scents, config, expenses, manualSales, orders }, null, 2);
 
   const importCatalogData = async (jsonData: string): Promise<boolean> => {
     try {
@@ -307,6 +392,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (parsed.config) await saveConfig(parsed.config);
       if (Array.isArray(parsed.products)) { for (const p of parsed.products) await saveProduct(p); }
       if (Array.isArray(parsed.scents)) { for (const s of parsed.scents) await saveScent(s); }
+      if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
+      if (Array.isArray(parsed.manualSales)) setManualSales(parsed.manualSales);
       await refreshCatalog();
       return true;
     } catch (e) { console.error("Falha ao importar JSON:", e); return false; }
@@ -318,6 +405,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         products, scents, config, cart, cartCount, cartTotal, isCartOpen,
         selectedProductForModal, isCheckoutOpen, isAdminLoggedIn, orders,
         lastCompletedOrder, isSuccessModalOpen, isLoading,
+        expenses, manualSales,
+        addExpense, updateExpense, deleteExpense,
+        addManualSale, updateManualSale, deleteManualSale, clearFinancialData,
         addToCart, updateQuantity, removeFromCart, clearCart, setIsCartOpen,
         openProductModal, closeProductModal, openCheckout, closeCheckout, closeSuccessModal,
         submitOrder, generateWhatsAppLink, getWhatsAppSupportLink, updateOrderStatus, clearOrdersHistory,

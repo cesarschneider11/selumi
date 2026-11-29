@@ -27,10 +27,12 @@ import {
   Loader2,
   AlertCircle,
   Star,
+  TrendingUp,
 } from "lucide-react";
 import { useCatalog } from "@/context/CatalogContext";
 import { Product, Scent, StoreConfig, OrderStatus } from "@/types";
 import { compressImageFile } from "@/lib/image-compressor";
+import { FinancialManager } from "@/components/admin/FinancialManager";
 
 export default function AdminPage() {
   const {
@@ -60,7 +62,7 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState("");
 
   // Tab navigation
-  const [activeTab, setActiveTab] = useState<"products" | "scents" | "settings" | "backup" | "orders">("products");
+  const [activeTab, setActiveTab] = useState<"products" | "scents" | "settings" | "backup" | "orders" | "finance">("products");
 
   // Editing Product state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -428,6 +430,18 @@ export default function AdminPage() {
           >
             <Sparkles className="w-4 h-4" />
             <span>Essências & Aromas ({scents.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("finance")}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+              activeTab === "finance"
+                ? "bg-[#332219] text-white shadow-xs"
+                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
+            }`}
+          >
+            <TrendingUp className="w-4 h-4 text-[#B87333]" />
+            <span>Financeiro & Lucro</span>
           </button>
 
           <button
@@ -1033,6 +1047,9 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+
+        {/* TAB 5: FINANCE & PROFIT */}
+        {activeTab === "finance" && <FinancialManager />}
       </div>
 
       {/* --- MODAL FOR EDITING / ADDING PRODUCT --- */}

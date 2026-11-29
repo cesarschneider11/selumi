@@ -59,3 +59,52 @@ export interface StoreConfig {
   cityState: string;
   instagramUrl?: string;
 }
+
+export type ExpenseCategory =
+  | 'cera'
+  | 'essencia'
+  | 'recipiente'
+  | 'pavio'
+  | 'embalagem'
+  | 'equipamento'
+  | 'marketing'
+  | 'outros';
+
+export interface FinancialExpense {
+  id: string;
+  description: string;
+  category: ExpenseCategory;
+  amount: number;
+  quantity: number;
+  unit?: string;
+  date: string; // YYYY-MM-DD
+  supplier?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export type SaleChannel =
+  | 'whatsapp'
+  | 'presencial'
+  | 'feira'
+  | 'instagram'
+  | 'encomenda'
+  | 'site'
+  | 'outro';
+
+export interface FinancialSale {
+  id: string;
+  productName: string;
+  productId?: string;
+  scentName?: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  date: string; // YYYY-MM-DD
+  channel: SaleChannel;
+  paymentMethod: string;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+  createdAt: string;
+}
