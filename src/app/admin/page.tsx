@@ -371,7 +371,7 @@ export default function AdminPage() {
               <span className="font-serif text-lg font-bold tracking-wider text-[#332219]">
                 SELUMI
               </span>
-              <span className="text-[10px] text-[#9E5F28] bg-[#F4ECE1] px-2 py-0.5 rounded-full font-semibold ml-2">
+              <span className="hidden sm:inline text-[10px] text-[#9E5F28] bg-[#F4ECE1] px-2 py-0.5 rounded-full font-semibold ml-2">
                 Gestão
               </span>
             </div>
@@ -407,7 +407,11 @@ export default function AdminPage() {
       )}
 
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 py-5 lg:grid lg:grid-cols-[215px_minmax(0,1fr)] lg:gap-6">
-        <nav aria-label="Administração" className="flex overflow-x-auto lg:flex-col lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto self-start bg-white rounded-2xl p-2 border border-[#e8dccf] gap-1 mb-5">
+        <select aria-label="Navegar no painel" value={activeTab} onChange={e=>open(e.target.value as Section)}
+          className="lg:hidden w-full min-h-12 px-3 text-base font-semibold bg-white rounded-xl border border-[#e8dccf] mb-4">
+          {navigation.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+        </select>
+        <nav aria-label="Administração" className="hidden lg:flex overflow-x-auto lg:flex-col lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto self-start bg-white rounded-2xl p-2 border border-[#e8dccf] gap-1 mb-5">
           {navigation.map(([id,label,Icon],index)=><React.Fragment key={id}>
             {(index===0||index===7) && <span className="hidden lg:block px-3 pt-3 pb-2 text-[10px] tracking-widest uppercase font-bold text-[#8d694d]">{index?"Catálogo e loja":"Gestão"}</span>}
             <button aria-current={activeTab===id?"page":undefined} onClick={()=>open(id)}
@@ -416,7 +420,7 @@ export default function AdminPage() {
             </button>
           </React.Fragment>)}
         </nav>
-        <main className="min-w-0">
+        <main className="min-w-0 max-sm:[&_input]:text-base max-sm:[&_select]:text-base max-sm:[&_textarea]:text-base">
         {!financialError && activeTab==="home" && <AdminOverview open={open}/>}
         {!financialError && (activeTab==="Agenda" || activeTab==="Clientes" || activeTab==="Recebimentos" || activeTab==="Novo pedido") &&
           (plansReady || activeTab === "Clientes" ? <OrderDesk active={activeTab} navigate={open}/> : <section className="bg-white p-6 rounded-2xl"><h1 className="text-3xl">{activeTab}</h1><p className="my-3">Esta área aguarda a atualização do banco de dados.</p><button className="underline" onClick={()=>open("finance")}>Abrir vendas simples</button></section>)}

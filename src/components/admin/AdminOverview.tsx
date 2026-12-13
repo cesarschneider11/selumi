@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Receivables, useBusinessDay } from "./Receivables";
 import { useCatalog } from "@/context/CatalogContext";
 
 export type DeskTab = "Novo pedido" | "Agenda" | "Recebimentos" | "Clientes";
@@ -12,7 +13,7 @@ const dateLabel = (date:string) => date.split("-").reverse().slice(0,2).join("/"
 
 export function AdminOverview({open}:{open:(tab:Section)=>void}) {
   const {manualSales, orders, plansReady, legacyWarning} = useCatalog();
-  const today = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"}).format(new Date());
+  const today = useBusinessDay();
   const [year,month] = today.split("-").map(Number);
   const [offset,setOffset] = useState(0);
   const [selected,select] = useState("");
@@ -43,16 +44,19 @@ export function AdminOverview({open}:{open:(tab:Section)=>void}) {
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><p className="text-xs text-[#8b572d] font-semibold capitalize">{new Date(today+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}</p>
         <h1 className="text-4xl font-semibold mt-1">Visão geral</h1></div>
-      <button onClick={()=>open(plansReady?"Novo pedido":"finance")} className="flex items-center gap-2 bg-[#754724] hover:bg-[#56351c] text-white px-5 py-3 text-sm rounded-xl cursor-pointer"><Plus size={16}/>{plansReady?"Novo pedido":"Venda simples"}</button>
+      <button onClick={()=>open(plansReady?"Novo pedido":"finance")} className="flex items-center gap-2 min-h-11 bg-[#754724] hover:bg-[#56351c] text-white px-5 py-3 text-sm rounded-xl cursor-pointer"><Plus size={16}/>{plansReady?"Novo pedido":"Venda simples"}</button>
     </div>
     {!plansReady && <p className="bg-amber-50 p-3 rounded-xl text-sm">Agenda e parcelas aguardam a atualização do banco. As vendas simples continuam no Financeiro.</p>}
     {legacyWarning && <p className="bg-amber-50 p-3 text-sm rounded-xl">{legacyWarning}</p>}
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{cards.map(([label,value,tab,detail],i)=>
-      <button key={label} onClick={()=>open(tab)} className={"text-left p-4 sm:p-5 rounded-2xl border border-[#e8dccf] cursor-pointer transition hover:shadow-md "+(i===0?"bg-[#39271e] text-white":"bg-white")}>
+      <button key={label} onClick={()=>open(tab)} className={"text-left p-3 sm:p-5 rounded-2xl border border-[#e8dccf] cursor-pointer transition hover:shadow-md "+(i===0?"bg-[#39271e] text-white":"bg-white")}>
         <span className="flex justify-between gap-1 text-xs font-semibold">{label}<ArrowUpRight size={15}/></span>
-        <strong className="block my-3 text-lg md:text-2xl tabular-nums break-words">{plansReady||i===1?value:"—"}</strong>
+        <strong className="block my-2 text-base md:text-2xl tabular-nums break-words">{plansReady||i===1?value:"—"}</strong>
         <span className="text-xs opacity-80">{plansReady||i===1?detail:"Aguardando ativação"}</span>
       </button>)}</div>
+    {plansReady && <div className="bg-white p-3 sm:p-5 rounded-2xl border border-[#e8dccf]">
+      <Receivables today={today} showAll={()=>open("Recebimentos")}/>
+    </div>}
     <div className="grid xl:grid-cols-2 gap-4">
       <section className="bg-white p-5 rounded-2xl border border-[#e8dccf]">
         <div className="flex items-center justify-between mb-4">
