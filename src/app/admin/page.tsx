@@ -17,7 +17,7 @@ import {
   ShoppingBag,
   ExternalLink,
   Save,
-  RotateCcw,
+  LayoutDashboard, CalendarDays, Users, Wallet,
   Download,
   AlertTriangle,
   Eye,
@@ -32,6 +32,8 @@ import {
 import { useCatalog } from "@/context/CatalogContext";
 import { Product, Scent, StoreConfig, OrderStatus } from "@/types";
 import { compressImageFile } from "@/lib/image-compressor";
+import { AdminOverview, type Section } from "@/components/admin/AdminOverview";
+import { OrderDesk } from "@/components/admin/OrderDesk";
 import { FinancialManager } from "@/components/admin/FinancialManager";
 
 export default function AdminPage() {
@@ -48,12 +50,12 @@ export default function AdminPage() {
     saveScent,
     deleteScent,
     saveConfig,
-    resetToDefaults,
+    plansReady,
     refreshCatalog,
     exportCatalogData,
     importCatalogData,
     updateOrderStatus,
-    clearOrdersHistory,
+    financialError,
   } = useCatalog();
 
   // Login form state
@@ -62,7 +64,7 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState("");
 
   // Tab navigation
-  const [activeTab, setActiveTab] = useState<"products" | "scents" | "settings" | "backup" | "orders" | "finance">("products");
+  const [activeTab, setActiveTab] = useState<Section>("home");
 
   // Editing Product state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -305,6 +307,7 @@ export default function AdminPage() {
 
   // --- Handlers for Backup & Restore ---
   const handleDownloadBackup = () => {
+    if (financialError) return alert(financialError);
     const jsonStr = exportCatalogData();
     const blob = new Blob([jsonStr], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -335,28 +338,41 @@ export default function AdminPage() {
     }
   };
 
-  const handleResetDefaults = async () => {
-    if (window.confirm("Tem certeza que deseja restaurar o catálogo para as 5 velas e essências originais da Selumi?")) {
-      await resetToDefaults();
-      showNotice("Catálogo restaurado aos padrões originais!");
-    }
-  };
+  function open(tab: Section) {
+    if (tab === "settings") setTempConfig(config);
+    setActiveTab(tab);
+    window.scrollTo(0,0);
+  }
+
+  const navigation = [
+    ["home","Visão geral",LayoutDashboard],
+    ["Novo pedido","Novo pedido",Plus],
+    ["Agenda","Agenda",CalendarDays],
+    ["Clientes","Clientes",Users],
+    ["Recebimentos","Recebimentos",Wallet],
+    ["orders","Pedidos do site",MessageCircle],
+    ["finance","Financeiro",TrendingUp],
+    ["products","Produtos",ShoppingBag],
+    ["scents","Essências",Sparkles],
+    ["settings","Loja e WhatsApp",Settings],
+    ["backup","Backup",Download],
+  ] as const;
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#332219]">
       {/* Admin Topbar */}
       <header className="bg-white border-b border-[#E8DCCF] sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-[1500px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-[#B87333] flex items-center justify-center text-white">
               <Flame className="w-4 h-4 fill-white" />
             </div>
             <div>
               <span className="font-serif text-lg font-bold tracking-wider text-[#332219]">
-                SELUMI Admin
+                SELUMI
               </span>
               <span className="text-[10px] text-[#9E5F28] bg-[#F4ECE1] px-2 py-0.5 rounded-full font-semibold ml-2">
-                Painel Ativo
+                Gestão
               </span>
             </div>
           </div>
@@ -390,86 +406,20 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Content Container */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-[#E8DCCF] pb-4 mb-8">
-          <button
-            onClick={() => setActiveTab("products")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "products"
-                ? "bg-[#332219] text-white shadow-xs"
-                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Velas & Produtos ({products.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("orders")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "orders"
-                ? "bg-[#332219] text-white shadow-xs"
-                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
-            }`}
-          >
-            <MessageCircle className="w-4 h-4 text-[#25D366]" />
-            <span>Pedidos ({orders.length})</span>
-            {orders.length > 0 && (
-              <span className="w-2 h-2 rounded-full bg-[#B87333] animate-pulse" />
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab("scents")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "scents"
-                ? "bg-[#332219] text-white shadow-xs"
-                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Essências & Aromas ({scents.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("finance")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "finance"
-                ? "bg-[#332219] text-white shadow-xs"
-                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
-            }`}
-          >
-            <TrendingUp className="w-4 h-4 text-[#B87333]" />
-            <span>Financeiro & Lucro</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("settings")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "settings"
-                ? "bg-[#332219] text-white shadow-xs"
-                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
-            }`}
-          >
-            <Settings className="w-4 h-4" />
-            <span>WhatsApp & Loja</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("backup")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === "backup"
-                ? "bg-[#332219] text-white shadow-xs"
-                : "bg-white text-[#6E5D53] border border-[#E8DCCF] hover:bg-[#FAF7F2]"
-            }`}
-          >
-            <Download className="w-4 h-4" />
-            <span>Backup & Restaurar</span>
-          </button>
-        </div>
-
+      <div className="max-w-[1500px] mx-auto px-3 sm:px-6 py-5 lg:grid lg:grid-cols-[215px_minmax(0,1fr)] lg:gap-6">
+        <nav aria-label="Administração" className="flex overflow-x-auto lg:flex-col lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto self-start bg-white rounded-2xl p-2 border border-[#e8dccf] gap-1 mb-5">
+          {navigation.map(([id,label,Icon],index)=><React.Fragment key={id}>
+            {(index===0||index===7) && <span className="hidden lg:block px-3 pt-3 pb-2 text-[10px] tracking-widest uppercase font-bold text-[#8d694d]">{index?"Catálogo e loja":"Gestão"}</span>}
+            <button aria-current={activeTab===id?"page":undefined} onClick={()=>open(id)}
+              className={"flex items-center shrink-0 gap-3 px-3 py-3 rounded-xl text-sm whitespace-nowrap cursor-pointer "+(activeTab===id?"bg-[#39271e] text-white":"hover:bg-[#faf7f2] text-[#604938]")}>
+              <Icon size={16}/>{label}
+            </button>
+          </React.Fragment>)}
+        </nav>
+        <main className="min-w-0">
+        {!financialError && activeTab==="home" && <AdminOverview open={open}/>}
+        {!financialError && (activeTab==="Agenda" || activeTab==="Clientes" || activeTab==="Recebimentos" || activeTab==="Novo pedido") &&
+          (plansReady || activeTab === "Clientes" ? <OrderDesk active={activeTab} navigate={open}/> : <section className="bg-white p-6 rounded-2xl"><h1 className="text-3xl">{activeTab}</h1><p className="my-3">Esta área aguarda a atualização do banco de dados.</p><button className="underline" onClick={()=>open("finance")}>Abrir vendas simples</button></section>)}
         {/* TAB 1: PRODUCTS */}
         {activeTab === "products" && (
           <div>
@@ -622,6 +572,7 @@ export default function AdminPage() {
         )}
 
         {/* TAB: ORDERS */}
+        {financialError && <p role="alert" className="p-4 bg-red-50 text-red-800">{financialError}</p>}
         {activeTab === "orders" && (
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -633,20 +584,6 @@ export default function AdminPage() {
                   Acompanhe os pedidos gerados pelos clientes pelo catálogo digital.
                 </p>
               </div>
-
-              {orders.length > 0 && (
-              <button
-                onClick={async () => {
-                  if (window.confirm("Deseja limpar o histórico de pedidos deste navegador?")) {
-                    await clearOrdersHistory();
-                    showNotice("Histórico limpo!");
-                  }
-                }}
-                  className="text-xs text-red-600 hover:text-red-700 px-4 py-2 rounded-xl border border-red-200 hover:bg-red-50 transition-colors cursor-pointer"
-                >
-                  Limpar Histórico
-                </button>
-              )}
             </div>
 
             {orders.length === 0 ? (
@@ -993,10 +930,10 @@ export default function AdminPage() {
             <div className="p-4 bg-[#FAF7F2] rounded-2xl border border-[#E8DCCF] flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <h4 className="text-xs font-bold text-[#332219] uppercase tracking-wider">
-                  Baixar Backup Completo (JSON)
+                  Exportar dados do painel (JSON)
                 </h4>
                 <p className="text-[11px] text-[#6E5D53]">
-                  Gera um arquivo com todos os produtos, fotos, essências e configurações.
+                  Inclui catálogo, pedidos, vendas, despesas e cópias locais antigas deste navegador. Guarde o arquivo em local privado.
                 </p>
               </div>
               <button
@@ -1011,10 +948,10 @@ export default function AdminPage() {
             <div className="p-4 bg-[#FAF7F2] rounded-2xl border border-[#E8DCCF] flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <h4 className="text-xs font-bold text-[#332219] uppercase tracking-wider">
-                  Restaurar de um Arquivo de Backup
+                  Importar catálogo do arquivo
                 </h4>
                 <p className="text-[11px] text-[#6E5D53]">
-                  Substitui os dados atuais pelos dados do arquivo JSON selecionado.
+                  Importa apenas produtos, aromas e configurações. Pedidos e lançamentos financeiros permanecem intactos.
                 </p>
               </div>
               <label className="bg-white hover:bg-[#F4ECE1] text-[#332219] border border-[#E8DCCF] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap">
@@ -1029,28 +966,13 @@ export default function AdminPage() {
               </label>
             </div>
 
-            <div className="p-4 bg-red-50/60 rounded-2xl border border-red-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div>
-                <h4 className="text-xs font-bold text-red-800 uppercase tracking-wider">
-                  Restaurar Catálogo Padrão Selumi
-                </h4>
-                <p className="text-[11px] text-red-600">
-                  Restaura as 5 velas originais (Jardim, Rosa, Flor, Vidro pequeno e grande).
-                </p>
-              </div>
-              <button
-                onClick={handleResetDefaults}
-                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Restaurar Originais</span>
-              </button>
-            </div>
+
           </div>
         )}
 
         {/* TAB 5: FINANCE & PROFIT */}
         {activeTab === "finance" && <FinancialManager />}
+        </main>
       </div>
 
       {/* --- MODAL FOR EDITING / ADDING PRODUCT --- */}

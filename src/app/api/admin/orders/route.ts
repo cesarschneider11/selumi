@@ -15,15 +15,3 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: e?.message || "Erro ao atualizar pedido" }, { status: 500 });
   }
 }
-
-export async function DELETE() {
-  if (!(await isAdminAuthed())) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-  try {
-    const supabase = getServiceSupabase();
-    const { error } = await supabase.from("orders").delete().neq("id", "");
-    if (error) throw error;
-    return NextResponse.json({ ok: true });
-  } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Erro ao limpar pedidos" }, { status: 500 });
-  }
-}

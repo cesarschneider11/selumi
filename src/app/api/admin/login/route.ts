@@ -1,11 +1,14 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_CREDENTIALS } from "@/lib/constants";
 import { createAdminToken, COOKIE_NAME } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
+  const { ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SECRET } = process.env;
+  if (!ADMIN_USERNAME?.trim() || !ADMIN_PASSWORD?.trim() || !ADMIN_SECRET?.trim()) {
+    return NextResponse.json({ error: "Login indisponível. Confira as variáveis do servidor." }, { status: 503 });
+  }
   try {
     const { username, password } = await req.json();
-    if (username?.trim() === ADMIN_CREDENTIALS.username && password === ADMIN_CREDENTIALS.password) {
+    if (typeof username === "string" && username.trim() === ADMIN_USERNAME.trim() && password === ADMIN_PASSWORD) {
       const token = createAdminToken();
       const res = NextResponse.json({ ok: true });
       res.cookies.set(COOKIE_NAME, token, {

@@ -10,8 +10,8 @@ export async function POST(req: NextRequest) {
     const cfg = await supabase.from("store_config").select("*").eq("id", 1).maybeSingle();
     const pixKey = (cfg.data?.pix_key as string | null | undefined) ?? INITIAL_CONFIG.pixKey;
     const pixKeyType = (cfg.data?.pix_key_type as string | null | undefined) ?? INITIAL_CONFIG.pixKeyType;
-    const dbOrder = toDbOrder({ ...body, pixKey, pixKeyType });
-    const { data, error } = await supabase.from("orders").upsert(dbOrder).select("*").single();
+    const dbOrder = toDbOrder({ ...body, id: crypto.randomUUID(), status: "pendente", createdAt: new Date().toISOString(), pixKey, pixKeyType });
+    const { data, error } = await supabase.from("orders").insert(dbOrder).select("*").single();
     if (error) throw error;
     return NextResponse.json({ order: fromDbOrder(data as any) });
   } catch (e: any) {

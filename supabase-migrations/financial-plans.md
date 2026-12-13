@@ -1,0 +1,11 @@
+# Ativação dos pedidos financeiros
+
+1. Antes de atualizar ou recarregar o portal antigo, preserve o conteúdo das chaves selumi_financial_sales_v1 e selumi_financial_expenses_v1 de cada navegador usado para lançamentos. Guarde as cópias com acesso restrito. A versão antiga pode substituir esses dados ao carregar.
+2. Faça um backup do banco inteiro, restaure em ambiente isolado e confira IDs, contagens, somas por mês e pedidos. Compare também registros de mesmo ID com o conteúdo local. A exportação do painel inclui as chaves antigas como texto em legacyBrowser. A importação do painel restaura apenas o catálogo.
+3. Configure ADMIN_USERNAME, ADMIN_PASSWORD e ADMIN_SECRET privados no servidor. Troque a senha antiga, antes distribuída com o código da loja. O login fica indisponível quando falta alguma dessas variáveis. A troca da assinatura exige novo login.
+4. Na cópia, aplique financial-plans.sql e teste a nova versão. O script adiciona uma coluna opcional e retira o acesso direto dos papéis públicos a pedidos e finanças. Verifique integrações externas que dependam de acesso direto. O portal usa as rotas do servidor com chave de serviço.
+5. Confira login, catálogo público sem histórico, pedido do site, venda simples, despesas e exportação. Teste um pedido completo com dois itens, entrada e três parcelas. Confira soma, datas, agenda, recebimento e persistência depois de sair e entrar. Teste duas abas alterando o mesmo pedido. A gravação desatualizada deve falhar.
+6. Antes da publicação, interrompa brevemente os lançamentos, confira diferenças desde a cópia e renove o backup. Aplique o script e publique o código juntos. Feche abas antigas. Confira novamente os totais e os registros locais. Investigue divergências antes de importar qualquer lançamento. Não some exemplos nem duplicatas.
+7. Em caso de falha, suspenda novos lançamentos e preserve os dados posteriores ao backup. Mantenha a coluna plan e as restrições de acesso. Não volte ao catálogo público antigo com dados de produção. Corrija e valide em cópia antes de retomar.
+
+As vendas anteriores e os pedidos do site aparecem no histórico de clientes, sem parcelas inferidas. Nesta versão, apenas pedidos completos criados na área financeira possuem agenda e recebimentos. O total em atraso já está incluído em contas a receber.

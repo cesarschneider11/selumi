@@ -4,7 +4,9 @@ import crypto from "crypto";
 const COOKIE_NAME = "selumi_admin_session";
 
 function getSecret() {
-  return process.env.ADMIN_SECRET || "selumi-admin-secret-v1";
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret) throw new Error("Configure ADMIN_SECRET");
+  return secret;
 }
 
 function sign(value: string) {
@@ -17,11 +19,13 @@ export function createAdminToken() {
 }
 
 export function verifyAdminToken(token: string | undefined | null): boolean {
-  if (!token) return false;
+  if (!token || !process.env.ADMIN_SECRET?.trim()) return false;
   const i = token.lastIndexOf(".");
   if (i < 0) return false;
   const payload = token.slice(0, i);
   const sig = token.slice(i + 1);
+  const age = Date.now() - Number(payload.slice(6));
+  if (!payload.startsWith("admin:") || !Number.isFinite(age) || age < 0 || age > 604800000) return false;
   const expected = sign(payload);
   try {
     return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));

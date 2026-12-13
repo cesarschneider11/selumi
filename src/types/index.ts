@@ -93,7 +93,16 @@ export type SaleChannel =
   | 'site'
   | 'outro';
 
+export interface SalePlan {
+  version: number;
+  items: { productId: string; productName: string; scentName: string; quantity: number; unitPrice: number; totalAmount: number }[];
+  payments: { cents: number; due: string; paid?: string }[];
+  delivery: string;
+  stage: "Confirmado" | "Em produção" | "Em cura" | "Pronto" | "Entregue";
+}
+
 export interface FinancialSale {
+  plan?: SalePlan;
   id: string;
   productName: string;
   productId?: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderDesk } from "./OrderDesk";
 import React, { useState, useMemo, useRef } from "react";
 import {
   TrendingUp,
@@ -75,6 +76,7 @@ const QUICK_EXPENSE_SUGGESTIONS = [
 
 export const FinancialManager: React.FC = () => {
   const {
+    financialError,
     expenses,
     manualSales,
     orders,
@@ -232,6 +234,7 @@ export const FinancialManager: React.FC = () => {
 
       const matchSearch =
         !searchTerm ||
+        s.plan?.items.some(i => i.scentName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         s.productName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (s.customerName && s.customerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.scentName && s.scentName.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -244,6 +247,7 @@ export const FinancialManager: React.FC = () => {
   const filteredSiteOrders = useMemo(() => {
     if (!includeSiteOrders) return [];
     return orders.filter((o) => {
+      if (o.status !== "confirmado" && o.status !== "entregue") return false;
       const date = o.createdAt ? o.createdAt.slice(0, 7) : "";
       if (periodFilter === "all") return true;
       if (periodFilter === "current_month") return date === currentMonthStr;
@@ -317,8 +321,8 @@ export const FinancialManager: React.FC = () => {
         const isEstimated = p.costPrice === undefined;
 
         // Vendas no período filtrado para este produto
-        const manualSalesForProduct = filteredManualSales.filter(
-          (s) => s.productId === p.id || s.productName === p.name
+        const manualSalesForProduct = filteredManualSales.flatMap(s => s.plan?.items ?? [{ ...s, productId: s.productId ?? "", scentName: s.scentName ?? "" }]).filter(
+          (s) => s.productId ? s.productId === p.id : s.productName === p.name
         );
         const siteOrdersForProduct = filteredSiteOrders.filter((o) =>
           o.items?.some((it: any) => it.product?.id === p.id || it.product?.name === p.name)
@@ -450,12 +454,14 @@ export const FinancialManager: React.FC = () => {
       notes: expenseForm.notes.trim() || undefined,
     };
 
-    if (editingExpense) {
-      await updateExpense({ ...editingExpense, ...data });
-    } else {
-      await addExpense(data);
-    }
-    setIsExpenseFormOpen(false);
+    try {
+      if (editingExpense) {
+        await updateExpense({ ...editingExpense, ...data });
+      } else {
+        await addExpense(data);
+      }
+      setIsExpenseFormOpen(false);
+    } catch { alert("Gravação não confirmada. Confira a conexão e o histórico antes de reenviar."); }
   };
 
   // Handlers para Venda
@@ -562,16 +568,20 @@ export const FinancialManager: React.FC = () => {
       notes: saleForm.notes.trim() || undefined,
     };
 
-    if (editingSale) {
-      await updateManualSale({ ...editingSale, ...data });
-    } else {
-      await addManualSale(data);
-    }
-    setIsSaleFormOpen(false);
+    try {
+      if (editingSale) {
+        await updateManualSale({ ...editingSale, ...data });
+      } else {
+        await addManualSale(data);
+      }
+      setIsSaleFormOpen(false);
+    } catch { alert("Gravação não confirmada. Confira a conexão e o histórico antes de reenviar."); }
   };
 
+  if (financialError) return null;
   return (
     <div className="space-y-6 animate-fade-in pb-12">
+      <OrderDesk />
       {/* --- CABEÇALHO & FILTRO DE PERÍODO --- */}
       <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E8DCCF] shadow-2xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -581,11 +591,11 @@ export const FinancialManager: React.FC = () => {
                 <DollarSign className="w-5 h-5" />
               </span>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#332219]">
-                Gestão Financeira & Lucro Real
+                Gestão financeira
               </h2>
             </div>
             <p className="text-xs sm:text-sm text-[#6E5D53]">
-              Acompanhe seu fluxo de caixa real, compras de cera/essências e vendas da Selumi em todos os canais.
+              Pedidos pendentes do site ficam fora dos totais. Vendas registradas não comprovam recebimento.
             </p>
           </div>
 
@@ -599,7 +609,7 @@ export const FinancialManager: React.FC = () => {
               className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Registrar Venda</span>
+              <span>Venda simples</span>
             </button>
 
             <button
@@ -720,7 +730,7 @@ export const FinancialManager: React.FC = () => {
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Lucro Líquido Real</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#6E5D53]">Vendas menos despesas</span>
             <span
               className={`p-2 rounded-2xl ${
                 netProfit >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
@@ -737,7 +747,7 @@ export const FinancialManager: React.FC = () => {
             {formatCurrency(netProfit)}
           </div>
           <div className="pt-3 mt-3 border-t border-[#F4ECE1] text-[11px] text-[#6E5D53] flex items-center justify-between">
-            <span>Margem de Lucro:</span>
+            <span>Resultado sobre vendas:</span>
             <span
               className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
                 netProfit >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
@@ -920,9 +930,9 @@ export const FinancialManager: React.FC = () => {
                 }`}
               >
                 <div>
-                  <span className="text-base sm:text-lg">(=) RESULTADO LÍQUIDO FINAL</span>
+                  <span className="text-base sm:text-lg">(=) VENDAS MENOS DESPESAS</span>
                   <span className="block text-xs font-normal opacity-90 mt-0.5">
-                    {netProfit >= 0 ? "Lucro real que ficou no bolso da Selumi" : "Necessidade de investimento / estoque"}
+                    Diferença dos lançamentos do período, sem conciliação de caixa.
                   </span>
                 </div>
                 <div className="text-left sm:text-right">
@@ -1756,6 +1766,8 @@ export const FinancialManager: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-3 text-right whitespace-nowrap space-x-1">
                             <button
+                              disabled={!!sale.plan}
+                              hidden={!!sale.plan}
                               onClick={() => handleEditSale(sale)}
                               className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
                               title="Editar venda"
@@ -1763,9 +1775,10 @@ export const FinancialManager: React.FC = () => {
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
                             <button
+                              hidden={!!sale.plan}
                               onClick={async () => {
                                 if (window.confirm(`Excluir a venda de "${sale.productName}"?`)) {
-                                  await deleteManualSale(sale.id);
+                                  await deleteManualSale(sale.id).catch(() => alert("Exclusão não confirmada."));
                                 }
                               }}
                               className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
@@ -2087,7 +2100,7 @@ export const FinancialManager: React.FC = () => {
                             <button
                               onClick={async () => {
                                 if (window.confirm(`Excluir compra de "${exp.description}"?`)) {
-                                  await deleteExpense(exp.id);
+                                  await deleteExpense(exp.id).catch(() => alert("Exclusão não confirmada."));
                                 }
                               }}
                               className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"

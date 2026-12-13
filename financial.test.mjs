@@ -1,0 +1,21 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { installments } from "./src/lib/installments.ts";
+
+const today = "2026-01-31";
+test("entrada e saldo sem perder centavos e sem deslocar o fim de mês", () => {
+  const rows = installments(10001, 1000, 3, today, today);
+  assert.deepEqual(rows.map(r => r.cents), [1000,3001,3000,3000]);
+  assert.deepEqual(rows.map(r => r.due), [today,today,"2026-02-28","2026-03-31"]);
+  assert.equal(rows[0].paid,today);
+  assert.ok(rows.slice(1).every(r => !r.paid));
+});
+test("pagamento integral e vencimento futuro", () => {
+  assert.deepEqual(installments(1200,1200,1,today,today), [{ cents:1200, due:today, paid:today }]);
+  assert.deepEqual(installments(1200,0,1,"2026-03-30",today), [{ cents:1200, due:"2026-03-30" }]);
+});
+test("rejeita entrada excessiva, negativos e parcelas menores que um centavo", () => {
+  for (const args of [[100,101,1],[100,-1,1],[2,0,3],[100,0,0],[100,0,1.1]]) {
+    assert.deepEqual(installments(...args,today,today), []);
+  }
+});

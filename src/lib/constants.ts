@@ -225,11 +225,6 @@ export const INITIAL_CONFIG: StoreConfig = {
   instagramUrl: "https://instagram.com",
 };
 
-export const ADMIN_CREDENTIALS = {
-  username: "selumi",
-  password: "111026",
-};
-
 export const INITIAL_EXPENSES: FinancialExpense[] = [
   {
     id: "exp-1",

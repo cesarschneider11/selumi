@@ -16,8 +16,6 @@ import {
   INITIAL_PRODUCTS,
   INITIAL_SCENTS,
   INITIAL_CONFIG,
-  INITIAL_EXPENSES,
-  INITIAL_MANUAL_SALES,
 } from "@/lib/constants";
 
 interface CatalogContextType {
@@ -70,7 +68,9 @@ interface CatalogContextType {
   generateWhatsAppLink: (orderData: OrderData) => string;
   getWhatsAppSupportLink: () => string;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
-  clearOrdersHistory: () => Promise<void>;
+  financialError: string;
+  plansReady: boolean;
+  legacyWarning: string;
 
   loginAdmin: (user: string, pass: string) => Promise<boolean>;
   logoutAdmin: () => Promise<void>;
@@ -79,7 +79,6 @@ interface CatalogContextType {
   saveScent: (scent: Scent) => Promise<void>;
   deleteScent: (scentId: string) => Promise<void>;
   saveConfig: (newConfig: StoreConfig) => Promise<void>;
-  resetToDefaults: () => Promise<void>;
   importCatalogData: (jsonData: string) => Promise<boolean>;
   exportCatalogData: () => string;
   refreshCatalog: () => Promise<void>;
@@ -114,8 +113,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [config, setConfig] = useState<StoreConfig>(INITIAL_CONFIG);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orders, setOrders] = useState<OrderData[]>([]);
-  const [expenses, setExpenses] = useState<FinancialExpense[]>(INITIAL_EXPENSES);
-  const [manualSales, setManualSales] = useState<FinancialSale[]>(INITIAL_MANUAL_SALES);
+  const [expenses, setExpenses] = useState<FinancialExpense[]>([]);
+  const [manualSales, setManualSales] = useState<FinancialSale[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -126,19 +125,56 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [lastCompletedOrder, setLastCompletedOrder] = useState<OrderData | null>(null);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
 
+  const [plansReady, setPlansReady] = useState(false);
+  const [legacyWarning, setLegacyWarning] = useState("");
+  const [financialError, setFinancialError] = useState("Carregando histórico…");
+  const requestId = React.useRef(0);
   const refreshCatalog = useCallback(async () => {
     try {
       const data = await api("/api/catalog");
       if (data.config) setConfig(data.config);
       if (Array.isArray(data.products)) setProducts(data.products);
       if (Array.isArray(data.scents)) setScents(data.scents);
-      if (Array.isArray(data.orders)) setOrders(data.orders);
-      if (Array.isArray(data.expenses) && data.expenses.length > 0) setExpenses(data.expenses);
-      if (Array.isArray(data.manualSales) && data.manualSales.length > 0) setManualSales(data.manualSales);
     } catch (e) {
-      console.error("Erro ao carregar catálogo do servidor:", e);
+      console.error(e);
     } finally {
       setIsLoading(false);
+    }
+    if (sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH) !== "true") return;
+    const id = ++requestId.current;
+    setFinancialError("Carregando histórico…");
+    try {
+      const res = await fetch("/api/admin/financial", { cache: "no-store" });
+      if (id !== requestId.current) return;
+      if (res.status === 401) {
+        sessionStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
+        setIsAdminLoggedIn(false);
+        return;
+      }
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (id !== requestId.current) return;
+      setPlansReady(data.plansReady);
+      try {
+        const missing = (key: string, remote: { id: string }[]) => {
+          const ids = new Set(remote.map(row => row.id));
+          const local: { id: string }[] = JSON.parse(localStorage.getItem(key) ?? "[]");
+          return local.filter(row => !ids.has(row.id)).length;
+        };
+        const sales = missing(STORAGE_KEYS.MANUAL_SALES, data.manualSales);
+        const expenses = missing(STORAGE_KEYS.EXPENSES, data.expenses);
+        setLegacyWarning(sales || expenses
+          ? "Este navegador tem " + sales + " venda(s) e " + expenses + " despesa(s) sem ID correspondente no servidor. Podem incluir exemplos ou exclusões antigas. Exporte o backup antes de limpar o navegador. Esses registros não entram nos totais."
+          : "");
+      } catch {
+        setLegacyWarning("Não foi possível comparar o histórico local. Preserve os dados deste navegador.");
+      }
+      setOrders(data.orders);
+      setExpenses(data.expenses);
+      setManualSales(data.manualSales);
+      setFinancialError("");
+    } catch {
+      if (id === requestId.current) setFinancialError("Não foi possível conferir o histórico. Recarregue antes de continuar.");
     }
   }, []);
 
@@ -148,10 +184,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (savedCart) setCart(JSON.parse(savedCart));
       const savedAdminAuth = sessionStorage.getItem(STORAGE_KEYS.ADMIN_AUTH);
       if (savedAdminAuth === "true") setIsAdminLoggedIn(true);
-      const savedExpenses = localStorage.getItem(STORAGE_KEYS.EXPENSES);
-      if (savedExpenses) setExpenses(JSON.parse(savedExpenses));
-      const savedSales = localStorage.getItem(STORAGE_KEYS.MANUAL_SALES);
-      if (savedSales) setManualSales(JSON.parse(savedSales));
+
     } catch (e) {
       console.error("Erro ao carregar dados locais:", e);
     } finally {
@@ -164,16 +197,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!isLoaded) return;
     try { localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(cart)); } catch (e) { console.error(e); }
   }, [cart, isLoaded]);
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    try { localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses)); } catch (e) { console.error(e); }
-  }, [expenses, isLoaded]);
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    try { localStorage.setItem(STORAGE_KEYS.MANUAL_SALES, JSON.stringify(manualSales)); } catch (e) { console.error(e); }
-  }, [manualSales, isLoaded]);
 
   const addToCart = (product: Product, scent: Scent, quantity: number) => {
     const cartItemId = `${product.id}__${scent.id}`;
@@ -280,9 +303,12 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createdAt: new Date().toISOString(),
     };
     try {
-      await api("/api/orders", { method: "POST", body: JSON.stringify(orderData) });
+      const result = await api("/api/orders", { method: "POST", body: JSON.stringify(orderData) });
+      orderData.id = result.order.id;
     } catch (e) {
-      console.error("Erro ao salvar pedido no servidor:", e);
+      console.error(e);
+      alert("Não foi possível confirmar seu pedido. Seu carrinho foi mantido.");
+      return;
     }
     setOrders((prev) => [orderData, ...prev]);
     setLastCompletedOrder(orderData);
@@ -298,11 +324,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try { await api("/api/admin/orders", { method: "PATCH", body: JSON.stringify({ id: orderId, status }) }); } catch (e) { console.error(e); await refreshCatalog(); }
   };
 
-  const clearOrdersHistory = async () => {
-    setOrders([]);
-    try { await api("/api/admin/orders", { method: "DELETE" }); } catch (e) { console.error(e); await refreshCatalog(); }
-  };
-
   const loginAdmin = async (user: string, pass: string): Promise<boolean> => {
     try {
       const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: user, password: pass }) });
@@ -312,6 +333,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const logoutAdmin = async () => {
+    ++requestId.current;
+    setOrders([]); setExpenses([]); setManualSales([]);
+    setFinancialError("Carregando histórico…");
     try { await fetch("/api/admin/logout", { method: "POST" }); } catch {}
     setIsAdminLoggedIn(false);
     sessionStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
@@ -342,88 +366,61 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try { await api("/api/admin/config", { method: "POST", body: JSON.stringify(newConfig) }); } catch (e) { console.error(e); await refreshCatalog(); throw e; }
   };
 
-  const resetToDefaults = async () => {
-    try { await api("/api/admin/seed", { method: "POST" }); await refreshCatalog(); } catch (e) { console.error(e); }
-  };
 
   const addExpense = async (exp: Omit<FinancialExpense, "id" | "createdAt">) => {
     const newExp: FinancialExpense = {
       ...exp,
-      id: `exp-${Date.now()}`,
+      id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
     };
+    await api("/api/admin/financial", {
+      method: "POST",
+      body: JSON.stringify({ type: "expense", create: true, data: newExp }),
+    });
     setExpenses((prev) => [newExp, ...prev]);
-    try {
-      await api("/api/admin/financial", {
-        method: "POST",
-        body: JSON.stringify({ type: "expense", data: newExp }),
-      });
-    } catch (e) {
-      console.warn("Despesa salva localmente:", e);
-    }
   };
 
   const updateExpense = async (exp: FinancialExpense) => {
+    await api("/api/admin/financial", {
+      method: "POST",
+      body: JSON.stringify({ type: "expense", data: exp }),
+    });
     setExpenses((prev) => prev.map((item) => (item.id === exp.id ? exp : item)));
-    try {
-      await api("/api/admin/financial", {
-        method: "POST",
-        body: JSON.stringify({ type: "expense", data: exp }),
-      });
-    } catch (e) {
-      console.warn("Despesa atualizada localmente:", e);
-    }
   };
 
   const deleteExpense = async (id: string) => {
+    await api(`/api/admin/financial?type=expense&id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
     setExpenses((prev) => prev.filter((item) => item.id !== id));
-    try {
-      await api(`/api/admin/financial?type=expense&id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-    } catch (e) {
-      console.warn("Exclusão de despesa processada localmente:", e);
-    }
   };
 
   const addManualSale = async (sale: Omit<FinancialSale, "id" | "createdAt">) => {
     const newSale: FinancialSale = {
       ...sale,
-      id: `sale-${Date.now()}`,
+      id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
     };
+    await api("/api/admin/financial", {
+      method: "POST",
+      body: JSON.stringify({ type: "sale", create: true, data: newSale }),
+    });
     setManualSales((prev) => [newSale, ...prev]);
-    try {
-      await api("/api/admin/financial", {
-        method: "POST",
-        body: JSON.stringify({ type: "sale", data: newSale }),
-      });
-    } catch (e) {
-      console.warn("Venda salva localmente:", e);
-    }
   };
 
   const updateManualSale = async (sale: FinancialSale) => {
+    await api("/api/admin/financial", {
+      method: "POST",
+      body: JSON.stringify({ type: "sale", data: sale }),
+    });
     setManualSales((prev) => prev.map((item) => (item.id === sale.id ? sale : item)));
-    try {
-      await api("/api/admin/financial", {
-        method: "POST",
-        body: JSON.stringify({ type: "sale", data: sale }),
-      });
-    } catch (e) {
-      console.warn("Venda atualizada localmente:", e);
-    }
   };
 
   const deleteManualSale = async (id: string) => {
+    await api(`/api/admin/financial?type=sale&id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
     setManualSales((prev) => prev.filter((item) => item.id !== id));
-    try {
-      await api(`/api/admin/financial?type=sale&id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-    } catch (e) {
-      console.warn("Exclusão de venda processada localmente:", e);
-    }
   };
 
   const clearFinancialData = async () => {
@@ -432,7 +429,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const exportCatalogData = (): string =>
-    JSON.stringify({ products, scents, config, expenses, manualSales, orders }, null, 2);
+    JSON.stringify({ products, scents, config, expenses, manualSales, orders,
+      legacyBrowser: { expenses: localStorage.getItem(STORAGE_KEYS.EXPENSES), sales: localStorage.getItem(STORAGE_KEYS.MANUAL_SALES) } }, null, 2);
 
   const importCatalogData = async (jsonData: string): Promise<boolean> => {
     try {
@@ -440,8 +438,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (parsed.config) await saveConfig(parsed.config);
       if (Array.isArray(parsed.products)) { for (const p of parsed.products) await saveProduct(p); }
       if (Array.isArray(parsed.scents)) { for (const s of parsed.scents) await saveScent(s); }
-      if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
-      if (Array.isArray(parsed.manualSales)) setManualSales(parsed.manualSales);
       await refreshCatalog();
       return true;
     } catch (e) { console.error("Falha ao importar JSON:", e); return false; }
@@ -458,9 +454,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addManualSale, updateManualSale, deleteManualSale, clearFinancialData,
         addToCart, updateQuantity, removeFromCart, clearCart, setIsCartOpen,
         openProductModal, closeProductModal, openCheckout, closeCheckout, closeSuccessModal,
-        submitOrder, generateWhatsAppLink, getWhatsAppSupportLink, updateOrderStatus, clearOrdersHistory,
+        submitOrder, generateWhatsAppLink, getWhatsAppSupportLink, updateOrderStatus, financialError, plansReady, legacyWarning,
         loginAdmin, logoutAdmin, saveProduct, deleteProduct, saveScent, deleteScent, saveConfig,
-        resetToDefaults, exportCatalogData, importCatalogData, refreshCatalog,
+        exportCatalogData, importCatalogData, refreshCatalog,
       }}
     >
       {children}

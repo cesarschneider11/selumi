@@ -40,9 +40,7 @@ CREATE TABLE IF NOT EXISTS public.financial_sales (
 ALTER TABLE public.financial_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.financial_sales ENABLE ROW LEVEL SECURITY;
 
--- Política de acesso livre para a chave de serviço (Service Role) e anon
-DROP POLICY IF EXISTS "Permitir acesso total expenses" ON public.financial_expenses;
-CREATE POLICY "Permitir acesso total expenses" ON public.financial_expenses FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Permitir acesso total sales" ON public.financial_sales;
-CREATE POLICY "Permitir acesso total sales" ON public.financial_sales FOR ALL USING (true) WITH CHECK (true);
+alter table public.financial_sales add column if not exists plan jsonb;
+revoke all on public.financial_sales, public.financial_expenses from anon, authenticated, public;
+drop policy if exists "Permitir acesso total expenses" on public.financial_expenses;
+drop policy if exists "Permitir acesso total sales" on public.financial_sales;

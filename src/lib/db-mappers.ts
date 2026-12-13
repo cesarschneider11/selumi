@@ -64,6 +64,7 @@ export type DbExpense = {
 };
 
 export type DbSale = {
+  plan?: FinancialSale["plan"] | null;
   id: string;
   product_name: string;
   product_id: string | null;
@@ -238,6 +239,7 @@ export function toDbExpense(e: FinancialExpense): DbExpense {
 export function fromDbSale(r: DbSale): FinancialSale {
   return {
     id: r.id,
+    plan: r.plan ?? undefined,
     productName: r.product_name,
     productId: r.product_id ?? undefined,
     scentName: r.scent_name ?? undefined,
@@ -257,6 +259,7 @@ export function fromDbSale(r: DbSale): FinancialSale {
 export function toDbSale(s: FinancialSale): DbSale {
   return {
     id: s.id || `sale-${Date.now()}`,
+    ...(s.plan && { plan: s.plan }),
     product_name: s.productName,
     product_id: s.productId ?? null,
     scent_name: s.scentName ?? null,
