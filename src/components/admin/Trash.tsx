@@ -4,10 +4,14 @@ import { useState } from "react";
 import { useCatalog } from "@/context/CatalogContext";
 
 export function Trash() {
-  const { trash, changeArchive, archiveReady } = useCatalog();
+  const { trash, changeArchive, archiveReady, orderTrashReady } = useCatalog();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const rows = [
+    ...trash.orders.flatMap(o => o.id ? [{
+      type: "order" as const, id: o.id, date: o.createdAt.slice(0,10), amount: o.total,
+      label: ["Pedido do site", o.customerName, o.status, o.items.map(i=>i.product?.name).join(", ")].filter(Boolean).join(" · "),
+    }] : []),
     ...trash.sales.map(s => ({
       type: "sale" as const, id: s.id, date: s.date, amount: s.totalAmount,
       label: [s.plan ? "Pedido" : "Venda", s.customerName, s.productName].filter(Boolean).join(" · "),
@@ -19,7 +23,8 @@ export function Trash() {
   ].sort((a,b) => b.date.localeCompare(a.date));
 
   async function restore(row: typeof rows[number]) {
-    if (!window.confirm("Restaurar " + row.label + "? Os valores voltarão aos totais, com as parcelas e entregas vinculadas.")) return;
+    const detail = row.type === "order" ? "O pedido voltará à lista de pedidos do site com o status anterior." : "O lançamento voltará ao histórico financeiro.";
+    if (!window.confirm("Restaurar " + row.label + "? " + detail)) return;
     setBusy(true);
     try {
       await changeArchive(row.type, row.id, true);
@@ -40,7 +45,7 @@ export function Trash() {
       <div><strong>{row.label}</strong>
         <p>{row.date.split("-").reverse().join("/")} · {row.amount.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p>
       </div>
-      <button disabled={busy || !archiveReady} onClick={()=>restore(row)} className="min-h-11 rounded-xl px-4 bg-[#432e20] text-white disabled:opacity-50">Restaurar</button>
+      <button disabled={busy || (row.type === "order" ? !orderTrashReady : !archiveReady)} onClick={()=>restore(row)} className="min-h-11 rounded-xl px-4 bg-[#432e20] text-white disabled:opacity-50">Restaurar</button>
     </div>)}
   </section>;
 }

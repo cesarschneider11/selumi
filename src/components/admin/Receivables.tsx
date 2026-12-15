@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { setPaymentDate } from "@/lib/installments";
+import { activePaymentPlans } from "@/lib/client-payments";
 import { useCatalog } from "@/context/CatalogContext";
 
 const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -23,14 +24,14 @@ export function useBusinessDay() {
 }
 
 export function Receivables({ today, showAll }: { today: string; showAll?: () => void }) {
-  const { manualSales, updateManualSale } = useCatalog();
+  const { manualSales, archivedClients, updateManualSale } = useCatalog();
   const [selected, setSelected] = useState("");
   const [paidOn, setPaidOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const all = manualSales.flatMap(sale => {
+  const all = activePaymentPlans(manualSales, archivedClients).flatMap(sale => {
     const plan = sale.plan;
     if (!plan) return [];
     return plan.payments.flatMap((payment, index) => [{

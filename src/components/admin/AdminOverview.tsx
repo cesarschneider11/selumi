@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Receivables, useBusinessDay } from "./Receivables";
+import { activePaymentPlans } from "@/lib/client-payments";
 import { useCatalog } from "@/context/CatalogContext";
 
 export type DeskTab = "Novo pedido" | "Agenda" | "Recebimentos" | "Clientes";
@@ -12,7 +13,7 @@ const money = (value:number) => value.toLocaleString("pt-BR",{style:"currency",c
 const dateLabel = (date:string) => date.split("-").reverse().slice(0,2).join("/");
 
 export function AdminOverview({open}:{open:(tab:Section)=>void}) {
-  const {manualSales, orders, plansReady, legacyWarning} = useCatalog();
+  const {manualSales, archivedClients, orders, plansReady, legacyWarning} = useCatalog();
   const today = useBusinessDay();
   const [year,month] = today.split("-").map(Number);
   const [offset,setOffset] = useState(0);
@@ -22,7 +23,7 @@ export function AdminOverview({open}:{open:(tab:Section)=>void}) {
   const prefix = first.getFullYear()+"-"+String(first.getMonth()+1).padStart(2,"0");
   const plans = manualSales.flatMap(s=>s.plan ? [{...s,plan:s.plan}] : []);
   const agenda = plans.filter(s=>!s.plan.deliveryCancelled && s.plan.stage!=="Entregue").sort((a,b)=>a.plan.delivery.localeCompare(b.plan.delivery));
-  const bills = plans.flatMap(s=>s.plan.payments);
+  const bills = activePaymentPlans(plans, archivedClients).flatMap(s=>s.plan.payments);
   const due = bills.filter(p=>!p.paid);
   const pending = orders.filter(o=>o.status==="pendente").length;
   const cards: [string,string,Section,string][] = [

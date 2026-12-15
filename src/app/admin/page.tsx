@@ -51,7 +51,7 @@ export default function AdminPage() {
     saveScent,
     deleteScent,
     saveConfig,
-    plansReady, archiveReady,
+    plansReady, archiveReady, changeArchive, orderTrashReady,
     refreshCatalog,
     exportCatalogData,
     importCatalogData,
@@ -64,6 +64,7 @@ export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
 
+  const [movingOrder, setMovingOrder] = useState(false);
   const drawer = React.useRef<HTMLDialogElement>(null);
   const [activeTab, setActiveTab] = useState<Section>("home");
 
@@ -613,6 +614,7 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {!orderTrashReady && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm">Para excluir pedidos do site, aplique order-trash.sql no Supabase e recarregue o painel.</p>}
             {orders.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-[#E8DCCF]">
                 <MessageCircle className="w-10 h-10 text-[#B87333] mx-auto mb-3 opacity-60" />
@@ -657,6 +659,7 @@ export default function AdminPage() {
 
                       <div className="flex items-center gap-2">
                         <select
+                          disabled={movingOrder}
                           value={ord.status || "pendente"}
                           onChange={async (e) => {
                             if (ord.id) await updateOrderStatus(ord.id, e.target.value as OrderStatus);
@@ -699,6 +702,21 @@ export default function AdminPage() {
                       </div>
                     )}
 
+                    {orderTrashReady && ord.id && <button
+                      disabled={movingOrder}
+                      className="inline-flex items-center gap-2 min-h-11 rounded-xl px-3 text-sm text-red-800 bg-red-50 disabled:opacity-50 cursor-pointer"
+                      onClick={async ()=>{
+                        if (!ord.id || movingOrder) return;
+                        const amount = ord.total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+                        if (!window.confirm("Mover o pedido de "+ord.customerName+" ("+amount+", "+(ord.status || "pendente")+") para a lixeira? Ele sairá das listas e dos totais do painel. Você poderá restaurá-lo depois.")) return;
+                        setMovingOrder(true);
+                        try {
+                          await changeArchive("order",ord.id,false);
+                          showNotice("Pedido enviado para a lixeira.");
+                        } catch {
+                          alert("Exclusão não confirmada. Recarregue o painel para conferir o pedido.");
+                        } finally { setMovingOrder(false); }
+                      }}><Trash2 size={16}/>Excluir pedido</button>}
                     {ord.notes && (
                       <div className="text-[11px] text-[#9C8A7E] italic">
                         Obs: {ord.notes}

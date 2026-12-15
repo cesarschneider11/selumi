@@ -1,6 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installments, setPaymentDate } from "./src/lib/installments.ts";
+import { activePaymentPlans, clientKey } from "./src/lib/client-payments.ts";
+
+test("arquivar e restaurar cliente inclui parcelas pagas e abertas de todos os pedidos pelo telefone", () => {
+  const sales = [
+    { id: "a", customerPhone: "(11) 90000-0001", paid: true },
+    { id: "b", customerPhone: "11900000001", paid: false },
+    { id: "c", customerPhone: "11900000002", paid: false },
+  ];
+  assert.deepEqual(activePaymentPlans(sales, [clientKey(sales[0])]), [sales[2]]);
+  assert.deepEqual(activePaymentPlans(sales, []), sales);
+});
+
+test("sem DDD, o arquivo afeta só o registro selecionado", () => {
+  const sales = [{ id: "a", customerPhone: "900000001" }, { id: "b", customerPhone: "900000001" }, { id: "c" }];
+  assert.deepEqual(activePaymentPlans(sales, ["a"]), sales.slice(1));
+});
 
 const today = "2026-01-31";
 test("entrada e saldo sem perder centavos e sem deslocar o fim de mês", () => {

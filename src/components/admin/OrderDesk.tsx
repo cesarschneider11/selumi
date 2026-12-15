@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Receivables, useBusinessDay } from "./Receivables";
+import { activePaymentPlans, clientKey } from "@/lib/client-payments";
 import { useCatalog } from "@/context/CatalogContext";
 import { installments } from "@/lib/installments";
 import type { FinancialSale, SalePlan, SaleChannel } from "@/types";
@@ -50,7 +51,7 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
   const planned = manualSales.flatMap(s => s.plan ? [{ ...s, plan: s.plan }] : []);
   const agenda = planned.filter(s => !s.plan.deliveryCancelled && s.plan.stage !== "Entregue")
     .sort((a,b) => (a.plan.delivery || "9999").localeCompare(b.plan.delivery || "9999") || a.createdAt.localeCompare(b.createdAt));
-  const bills = planned.flatMap(s => s.plan.payments.map((p,index) => ({ s, p, index })))
+  const bills = activePaymentPlans(planned, archivedClients).flatMap(s => s.plan.payments.map((p,index) => ({ s, p, index })))
     .sort((a,b) => a.p.due.localeCompare(b.p.due));
   const open = bills.filter(b => !b.p.paid);
   const sum = (list: typeof bills) => money(list.reduce((n,b) => n + b.p.cents, 0));
@@ -60,8 +61,7 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
   ].sort((a,b) => b.date.localeCompare(a.date));
   const clients = new Map<string, typeof history>();
   for (const h of history) {
-    const number = digits(h.customerPhone);
-    const key = number.length >= 10 ? number : String(h.id);
+    const key = clientKey(h);
     if (!clients.has(key)) clients.set(key, []);
     clients.get(key)!.push(h);
   }
@@ -193,13 +193,14 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
       <input aria-label="Buscar cliente" className={field} placeholder="Buscar nome ou telefone" value={query} onChange={e => setQuery(e.target.value)}/>
       <p className="text-xs">Histórico por telefone com DDD. Sem telefone completo, cada compra aparece separadamente.</p>
       <button className="min-h-11 underline" onClick={()=>setArchived(!archived)}>{archived?"Voltar aos clientes ativos":"Ver clientes arquivados"}</button>
+      {archived && <p>Os pagamentos destes clientes ficam fora dos totais de recebimentos até a restauração.</p>}
       {[...clients.entries()].filter(([key])=>archivedClients.includes(key)===archived).filter(([,list]) => list.some(h => (h.customerName ?? "").toLowerCase().includes(query.toLowerCase()) ||
         (digits(query) && digits(h.customerPhone).includes(digits(query))))).map(([key,list]) => {
         const h=list[0];
         return <details className="border-t border-stone-200 pt-3" key={key}>
           <summary className="cursor-pointer font-semibold">{h.customerName || "Sem nome"} · {h.customerPhone} · {list.length} registro(s)</summary>
           <button disabled={busy || !archiveReady} className="block min-h-11 text-[#874323] underline disabled:opacity-50" onClick={()=>{
-            if (window.confirm(archived?"Restaurar cliente?":"Arquivar "+(h.customerName||"cliente")+"? O histórico, os pedidos e as cobranças serão mantidos.")) save(()=>changeArchive("client",key,archived));
+            if (window.confirm(archived?"Restaurar cliente e incluir novamente os pagamentos e parcelas nos totais de recebimentos?":"Arquivar "+(h.customerName||"cliente")+"? Pagamentos e parcelas sairão de Recebimentos e dos seus totais até a restauração. Vendas e entregas serão mantidas.")) save(()=>changeArchive("client",key,archived));
           }}>{archived?"Restaurar cliente":"Arquivar cliente"}</button>
           <button hidden={!plansReady || archived} className="underline my-2" onClick={() => { setName(h.customerName ?? ""); setPhone(h.customerPhone ?? ""); setTab("Novo pedido"); }}>Novo pedido para este cliente</button>
           {list.map(r => <div key={r.id} className="py-2">
