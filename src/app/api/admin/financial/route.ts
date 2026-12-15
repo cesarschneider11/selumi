@@ -50,30 +50,38 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE(req: NextRequest) {
+export async function PATCH(req: NextRequest) {
   if (!(await isAdminAuthed())) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
 
   try {
-    const { searchParams } = new URL(req.url);
-    const type = searchParams.get("type");
-    const id = searchParams.get("id");
-
-    if (!id || (type !== "expense" && type !== "sale")) {
+    const { type, id, restore, version } = await req.json();
+    if (typeof id !== "string" || !id || typeof restore !== "boolean" ||
+        !["client","expense","sale"].includes(type)) {
       return NextResponse.json({ error: "id e type obrigatórios" }, { status: 400 });
     }
 
     const supabase = getServiceSupabase();
-    const table = type === "expense" ? "financial_expenses" : "financial_sales";
-    const { error } = await supabase.from(table).delete().eq("id", id);
-    if (error) {
-      throw error;
+    if (type === "client") {
+      const clients = supabase.from("archived_clients");
+      const change = restore ? clients.delete().eq("id", id) : clients.insert({ id });
+      const { error } = await change.select("id").single();
+      if (error) throw error;
+    } else {
+      const table = type === "expense" ? "financial_expenses" : "financial_sales";
+      let change = supabase.from(table).update({ deleted_at: restore ? null : new Date().toISOString() }).eq("id", id);
+      change = restore ? change.not("deleted_at","is",null) : change.is("deleted_at",null);
+      if (type === "sale") {
+        change = version == null ? change.is("plan",null) : change.eq("plan->>version",String(version));
+      }
+      const { error } = await change.select("id").single();
+      if (error) throw error;
     }
 
     return NextResponse.json({ ok: true });
   } catch {
-    return NextResponse.json({ error: "Erro ao excluir" }, { status: 500 });
+    return NextResponse.json({ error: "Alteração não confirmada. Recarregue o painel e confira a migração financial-trash.sql." }, { status: 409 });
   }
 }
 
@@ -101,10 +109,18 @@ export async function GET() {
       history("financial_sales", "date"),
     ]);
     const { error: schemaError } = await db.from("financial_sales").select("plan").limit(1);
+    const { error: archiveError } = await db.from("archived_clients").select("id").limit(1);
+    const archived = archiveError ? [] : await history("archived_clients","created_at");
     return NextResponse.json({
+      archivedClients: archived.map(row => row.id),
+      archiveReady: !archiveError && !schemaError,
+      trash: {
+        sales: sales.filter(row => row.deleted_at).map(fromDbSale),
+        expenses: expenses.filter(row => row.deleted_at).map(fromDbExpense),
+      },
       plansReady: !schemaError,
-      orders: orders.map(fromDbOrder), expenses: expenses.map(fromDbExpense),
-      manualSales: sales.map(fromDbSale),
+      orders: orders.map(fromDbOrder), expenses: expenses.filter(row => !row.deleted_at).map(fromDbExpense),
+      manualSales: sales.filter(row => !row.deleted_at).map(fromDbSale),
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ error: "Histórico indisponível" }, { status: 503 });

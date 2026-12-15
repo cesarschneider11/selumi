@@ -75,3 +75,10 @@
 .glow-warm {
   animation: pulseGlow 4s infinite ease-in-out;
 }
+
+html:has(.admin-drawer[open]) { overflow: hidden; }
+.admin-drawer { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: no-preference) {
+  .admin-drawer[open] { animation: admin-slide 200ms ease-out; }
+}
+@keyframes admin-slide { from { transform: translateX(-100%); } }

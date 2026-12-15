@@ -17,3 +17,11 @@ export function installments(total: number, deposit: number, count: number, firs
   }
   return payments;
 }
+
+export function setPaymentDate(
+  payments: { cents: number; due: string; paid?: string }[],
+  index: number,
+  paid?: string,
+) {
+  return payments.map((payment,i) => i === index ? { ...payment, paid } : payment);
+}

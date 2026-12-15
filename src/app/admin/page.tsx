@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
-  Flame,
+  Menu, Flame,
   Lock,
   LogOut,
   Plus,
@@ -33,6 +33,7 @@ import { useCatalog } from "@/context/CatalogContext";
 import { Product, Scent, StoreConfig, OrderStatus } from "@/types";
 import { compressImageFile } from "@/lib/image-compressor";
 import { AdminOverview, type Section } from "@/components/admin/AdminOverview";
+import { Trash } from "@/components/admin/Trash";
 import { OrderDesk } from "@/components/admin/OrderDesk";
 import { FinancialManager } from "@/components/admin/FinancialManager";
 
@@ -50,7 +51,7 @@ export default function AdminPage() {
     saveScent,
     deleteScent,
     saveConfig,
-    plansReady,
+    plansReady, archiveReady,
     refreshCatalog,
     exportCatalogData,
     importCatalogData,
@@ -63,7 +64,7 @@ export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Tab navigation
+  const drawer = React.useRef<HTMLDialogElement>(null);
   const [activeTab, setActiveTab] = useState<Section>("home");
 
   // Editing Product state
@@ -340,22 +341,27 @@ export default function AdminPage() {
 
   function open(tab: Section) {
     if (tab === "settings") setTempConfig(config);
+    drawer.current?.close();
     setActiveTab(tab);
     window.scrollTo(0,0);
   }
 
+  const groups: Partial<Record<Section,string>> = {
+    "Novo pedido": "Atendimento", Recebimentos: "Financeiro", products: "Catálogo", settings: "Configurações",
+  };
   const navigation = [
     ["home","Visão geral",LayoutDashboard],
     ["Novo pedido","Novo pedido",Plus],
     ["Agenda","Agenda",CalendarDays],
     ["Clientes","Clientes",Users],
-    ["Recebimentos","Recebimentos",Wallet],
     ["orders","Pedidos do site",MessageCircle],
+    ["Recebimentos","Recebimentos",Wallet],
     ["finance","Financeiro",TrendingUp],
     ["products","Produtos",ShoppingBag],
     ["scents","Essências",Sparkles],
     ["settings","Loja e WhatsApp",Settings],
     ["backup","Backup",Download],
+    ["trash","Lixeira",Trash2],
   ] as const;
 
   return (
@@ -364,7 +370,8 @@ export default function AdminPage() {
       <header className="bg-white border-b border-[#E8DCCF] sticky top-0 z-30 shadow-2xs">
         <div className="max-w-[1500px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#B87333] flex items-center justify-center text-white">
+            <button aria-label="Abrir menu" aria-haspopup="dialog" className="lg:hidden grid place-items-center size-11 -ml-2 rounded-xl bg-[#faf7f2]" onClick={()=>drawer.current?.showModal()}><Menu size={22}/></button>
+            <div className="hidden lg:flex w-8 h-8 rounded-full bg-[#B87333] items-center justify-center text-white">
               <Flame className="w-4 h-4 fill-white" />
             </div>
             <div>
@@ -384,7 +391,7 @@ export default function AdminPage() {
               className="text-xs text-[#6E5D53] hover:text-[#B87333] px-3 py-1.5 rounded-full border border-[#E8DCCF] hover:bg-[#FAF7F2] transition-colors flex items-center gap-1.5"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>Ver Catálogo</span>
+              <span className="max-sm:sr-only">Ver Catálogo</span>
             </Link>
 
             <button
@@ -407,10 +414,24 @@ export default function AdminPage() {
       )}
 
       <div className="max-w-[1500px] mx-auto px-3 sm:px-6 py-5 lg:grid lg:grid-cols-[215px_minmax(0,1fr)] lg:gap-6">
-        <select aria-label="Navegar no painel" value={activeTab} onChange={e=>open(e.target.value as Section)}
-          className="lg:hidden w-full min-h-12 px-3 text-base font-semibold bg-white rounded-xl border border-[#e8dccf] mb-4">
-          {navigation.map(([id,label])=><option key={id} value={id}>{label}</option>)}
-        </select>
+        <dialog ref={drawer} aria-label="Menu do painel" className="admin-drawer fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(86vw,320px)] bg-transparent text-[#432e20] backdrop:bg-black/45"
+          onClick={e=>{if(e.target===e.currentTarget) drawer.current?.close()}}>
+          <div className="min-h-full bg-white p-4">
+            <div className="flex items-center justify-between pl-3 font-serif tracking-widest font-bold">SELUMI
+              <button aria-label="Fechar menu" className="grid place-items-center size-11" onClick={()=>drawer.current?.close()}><X/></button>
+            </div>
+            <nav aria-label="Seções" className="flex flex-col gap-1">
+              {navigation.map(([id,label,Icon])=>{
+                const group = groups[id];
+                return <React.Fragment key={id}>
+                  {group && <span className="px-3 pt-4 pb-1 text-xs uppercase tracking-widest text-[#865634]">{group}</span>}
+                  <button aria-current={activeTab===id?"page":undefined} onClick={()=>open(id)} className={"flex items-center gap-3 min-h-11 rounded-xl px-3 text-sm "+(activeTab===id?"bg-[#39271e] text-white":"hover:bg-[#faf7f2]")}><Icon size={18}/>{label}</button>
+                </React.Fragment>
+              })}
+            </nav>
+            <button className="flex items-center gap-3 min-h-12 px-3 mt-4 text-red-800" onClick={()=>{drawer.current?.close(); logoutAdmin()}}><LogOut size={18}/>Sair</button>
+          </div>
+        </dialog>
         <nav aria-label="Administração" className="hidden lg:flex overflow-x-auto lg:flex-col lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto self-start bg-white rounded-2xl p-2 border border-[#e8dccf] gap-1 mb-5">
           {navigation.map(([id,label,Icon],index)=><React.Fragment key={id}>
             {(index===0||index===7) && <span className="hidden lg:block px-3 pt-3 pb-2 text-[10px] tracking-widest uppercase font-bold text-[#8d694d]">{index?"Catálogo e loja":"Gestão"}</span>}
@@ -421,6 +442,8 @@ export default function AdminPage() {
           </React.Fragment>)}
         </nav>
         <main className="min-w-0 max-sm:[&_input]:text-base max-sm:[&_select]:text-base max-sm:[&_textarea]:text-base">
+        {!financialError && !archiveReady && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm">Para ativar a lixeira e o arquivo de clientes, aplique financial-trash.sql no Supabase.</p>}
+        {!financialError && activeTab==="trash" && <Trash/>}
         {!financialError && activeTab==="home" && <AdminOverview open={open}/>}
         {!financialError && (activeTab==="Agenda" || activeTab==="Clientes" || activeTab==="Recebimentos" || activeTab==="Novo pedido") &&
           (plansReady || activeTab === "Clientes" ? <OrderDesk active={activeTab} navigate={open}/> : <section className="bg-white p-6 rounded-2xl"><h1 className="text-3xl">{activeTab}</h1><p className="my-3">Esta área aguarda a atualização do banco de dados.</p><button className="underline" onClick={()=>open("finance")}>Abrir vendas simples</button></section>)}

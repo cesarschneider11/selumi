@@ -17,7 +17,7 @@ const tabs = ["Novo pedido", "Agenda", "Recebimentos", "Clientes"] as const;
 type Tab = typeof tabs[number];
 
 export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>void}) {
-  const { plansReady, legacyWarning, products, scents, manualSales, orders, addManualSale, updateManualSale } = useCatalog();
+  const { plansReady, archiveReady, archivedClients, changeArchive, deleteManualSale, legacyWarning, products, scents, manualSales, orders, addManualSale, updateManualSale } = useCatalog();
   const today = useBusinessDay();
   const [localTab, setLocalTab] = useState<Tab | null>(null);
   const tab = active ?? localTab;
@@ -27,6 +27,7 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
   }
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [archived, setArchived] = useState(false);
   const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -47,7 +48,7 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
   const total = items.reduce((sum,i) => sum + Math.round(i.totalAmount * 100), 0);
   const payments = installments(total, paid ? total : Math.round(Number(deposit)*100), Number(count), due, today);
   const planned = manualSales.flatMap(s => s.plan ? [{ ...s, plan: s.plan }] : []);
-  const agenda = planned.filter(s => s.plan.stage !== "Entregue")
+  const agenda = planned.filter(s => !s.plan.deliveryCancelled && s.plan.stage !== "Entregue")
     .sort((a,b) => (a.plan.delivery || "9999").localeCompare(b.plan.delivery || "9999") || a.createdAt.localeCompare(b.createdAt));
   const bills = planned.flatMap(s => s.plan.payments.map((p,index) => ({ s, p, index })))
     .sort((a,b) => a.p.due.localeCompare(b.p.due));
@@ -77,6 +78,25 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
   }
   function update(s: FinancialSale & { plan: SalePlan }, changes: Partial<SalePlan>) {
     return save(() => updateManualSale({ ...s, plan: { ...s.plan, ...changes, version: s.plan.version + 1 } }));
+  }
+
+  function actions(s: FinancialSale & { plan: SalePlan }) {
+    const received = s.plan.payments.reduce((sum,p)=>sum+(p.paid?p.cents:0),0);
+    return <details className="w-full">
+      <summary className="cursor-pointer py-3 font-semibold">⋮ Ações do pedido</summary>
+      <div className="flex flex-wrap gap-3">
+        {s.plan.stage !== "Entregue" && <button disabled={busy} className="min-h-11 rounded-xl bg-stone-100 px-3" onClick={()=>{
+          if (window.confirm(s.plan.deliveryCancelled ? "Voltar à agenda em "+day(s.plan.delivery)+"?" : "Cancelar apenas a entrega? O pedido e as parcelas serão mantidos.")) {
+            update(s,{deliveryCancelled: !s.plan.deliveryCancelled});
+          }
+        }}>{s.plan.deliveryCancelled ? "Reativar entrega" : "Cancelar entrega"}</button>}
+        <button disabled={busy || !archiveReady} className="min-h-11 rounded-xl bg-red-50 text-red-800 px-3 disabled:opacity-50" onClick={()=>{
+          if (window.confirm("Mover o pedido de "+s.customerName+" ("+money(Math.round(s.totalAmount*100))+") para a lixeira? A entrega e "+s.plan.payments.length+" parcela(s) sairão do painel, incluindo "+money(received)+" recebidos. Nenhum dinheiro será devolvido automaticamente.")) {
+            save(()=>deleteManualSale(s.id));
+          }
+        }}>Excluir pedido</button>
+      </div>
+    </details>;
   }
 
   return <section className="bg-white rounded-3xl border border-[#e8dccf] p-3 sm:p-5 space-y-4 text-sm text-[#432e20]">
@@ -161,22 +181,32 @@ export function OrderDesk({active, navigate}:{active?:Tab; navigate?:(tab:Tab)=>
           <label>Produção<select disabled={busy} className={field} value={s.plan.stage} onChange={e => update(s,{stage:e.target.value as SalePlan["stage"]})}>
             {stages.map(st => <option key={st}>{st}</option>)}</select></label>
         </div>
+        {actions(s)}
+      </div>)}
+      {planned.filter(s=>s.plan.deliveryCancelled).map(s=><div key={s.id} className="border-t py-3">
+        <strong>Entrega cancelada · {s.customerName}</strong> · {day(s.plan.delivery)} · {s.productName}
+        {actions(s)}
       </div>)}
     </>}
     {tab === "Recebimentos" && <Receivables today={today}/>}
     {tab === "Clientes" && <>
       <input aria-label="Buscar cliente" className={field} placeholder="Buscar nome ou telefone" value={query} onChange={e => setQuery(e.target.value)}/>
       <p className="text-xs">Histórico por telefone com DDD. Sem telefone completo, cada compra aparece separadamente.</p>
-      {[...clients.entries()].filter(([,list]) => list.some(h => (h.customerName ?? "").toLowerCase().includes(query.toLowerCase()) ||
+      <button className="min-h-11 underline" onClick={()=>setArchived(!archived)}>{archived?"Voltar aos clientes ativos":"Ver clientes arquivados"}</button>
+      {[...clients.entries()].filter(([key])=>archivedClients.includes(key)===archived).filter(([,list]) => list.some(h => (h.customerName ?? "").toLowerCase().includes(query.toLowerCase()) ||
         (digits(query) && digits(h.customerPhone).includes(digits(query))))).map(([key,list]) => {
         const h=list[0];
         return <details className="border-t border-stone-200 pt-3" key={key}>
           <summary className="cursor-pointer font-semibold">{h.customerName || "Sem nome"} · {h.customerPhone} · {list.length} registro(s)</summary>
-          <button hidden={!plansReady} className="underline my-2" onClick={() => { setName(h.customerName ?? ""); setPhone(h.customerPhone ?? ""); setTab("Novo pedido"); }}>Novo pedido para este cliente</button>
+          <button disabled={busy || !archiveReady} className="block min-h-11 text-[#874323] underline disabled:opacity-50" onClick={()=>{
+            if (window.confirm(archived?"Restaurar cliente?":"Arquivar "+(h.customerName||"cliente")+"? O histórico, os pedidos e as cobranças serão mantidos.")) save(()=>changeArchive("client",key,archived));
+          }}>{archived?"Restaurar cliente":"Arquivar cliente"}</button>
+          <button hidden={!plansReady || archived} className="underline my-2" onClick={() => { setName(h.customerName ?? ""); setPhone(h.customerPhone ?? ""); setTab("Novo pedido"); }}>Novo pedido para este cliente</button>
           {list.map(r => <div key={r.id} className="py-2">
             <strong>{day(r.date)} · {r.label} · {money(Math.round(r.amount*100))}</strong> · {r.state}
             {r.plan?.items.map((item,i) => <p key={i}>{item.quantity} × {item.productName} {item.scentName} · {money(Math.round(item.totalAmount*100))}</p>)}
             {r.plan?.payments.map((p,i) => <p key={i}>{money(p.cents)} · {p.paid ? "Pago em "+day(p.paid) : "Vencimento "+day(p.due)}</p>)}
+            {r.plan && actions({...r,plan:r.plan})}
             {!r.plan && <p>Pagamento sem confirmação registrada</p>}
           </div>)}
         </details>;

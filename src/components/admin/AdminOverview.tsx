@@ -6,7 +6,7 @@ import { Receivables, useBusinessDay } from "./Receivables";
 import { useCatalog } from "@/context/CatalogContext";
 
 export type DeskTab = "Novo pedido" | "Agenda" | "Recebimentos" | "Clientes";
-export type Section = DeskTab | "home" | "products" | "scents" | "orders" | "finance" | "settings" | "backup";
+export type Section = DeskTab | "home" | "products" | "scents" | "orders" | "finance" | "settings" | "backup" | "trash";
 
 const money = (value:number) => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const dateLabel = (date:string) => date.split("-").reverse().slice(0,2).join("/");
@@ -21,7 +21,7 @@ export function AdminOverview({open}:{open:(tab:Section)=>void}) {
   const days = new Date(year,month+offset,0).getDate();
   const prefix = first.getFullYear()+"-"+String(first.getMonth()+1).padStart(2,"0");
   const plans = manualSales.flatMap(s=>s.plan ? [{...s,plan:s.plan}] : []);
-  const agenda = plans.filter(s=>s.plan.stage!=="Entregue").sort((a,b)=>a.plan.delivery.localeCompare(b.plan.delivery));
+  const agenda = plans.filter(s=>!s.plan.deliveryCancelled && s.plan.stage!=="Entregue").sort((a,b)=>a.plan.delivery.localeCompare(b.plan.delivery));
   const bills = plans.flatMap(s=>s.plan.payments);
   const due = bills.filter(p=>!p.paid);
   const pending = orders.filter(o=>o.status==="pendente").length;

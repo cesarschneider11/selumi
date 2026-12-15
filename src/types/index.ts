@@ -98,6 +98,7 @@ export interface SalePlan {
   items: { productId: string; productName: string; scentName: string; quantity: number; unitPrice: number; totalAmount: number }[];
   payments: { cents: number; due: string; paid?: string }[];
   delivery: string;
+  deliveryCancelled?: boolean;
   stage: "Confirmado" | "Em produção" | "Em cura" | "Pronto" | "Entregue";
 }
 

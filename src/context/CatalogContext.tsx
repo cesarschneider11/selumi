@@ -18,7 +18,14 @@ import {
   INITIAL_CONFIG,
 } from "@/lib/constants";
 
+type ArchiveType = "client" | "sale" | "expense";
+type Trash = { sales: FinancialSale[]; expenses: FinancialExpense[] };
+
 interface CatalogContextType {
+  archiveReady: boolean;
+  archivedClients: string[];
+  trash: Trash;
+  changeArchive: (type: ArchiveType, id: string, restore: boolean) => Promise<void>;
   products: Product[];
   scents: Scent[];
   config: StoreConfig;
@@ -125,6 +132,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [lastCompletedOrder, setLastCompletedOrder] = useState<OrderData | null>(null);
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
 
+  const [archiveReady, setArchiveReady] = useState(false);
+  const [archivedClients, setArchivedClients] = useState<string[]>([]);
+  const [trash, setTrash] = useState<Trash>({ sales: [], expenses: [] });
   const [plansReady, setPlansReady] = useState(false);
   const [legacyWarning, setLegacyWarning] = useState("");
   const [financialError, setFinancialError] = useState("Carregando histórico…");
@@ -155,14 +165,17 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const data = await res.json();
       if (id !== requestId.current) return;
       setPlansReady(data.plansReady);
+      setArchiveReady(data.archiveReady);
+      setArchivedClients(data.archivedClients);
+      setTrash(data.trash);
       try {
         const missing = (key: string, remote: { id: string }[]) => {
           const ids = new Set(remote.map(row => row.id));
           const local: { id: string }[] = JSON.parse(localStorage.getItem(key) ?? "[]");
           return local.filter(row => !ids.has(row.id)).length;
         };
-        const sales = missing(STORAGE_KEYS.MANUAL_SALES, data.manualSales);
-        const expenses = missing(STORAGE_KEYS.EXPENSES, data.expenses);
+        const sales = missing(STORAGE_KEYS.MANUAL_SALES, data.manualSales.concat(data.trash.sales));
+        const expenses = missing(STORAGE_KEYS.EXPENSES, data.expenses.concat(data.trash.expenses));
         setLegacyWarning(sales || expenses
           ? "Este navegador tem " + sales + " venda(s) e " + expenses + " despesa(s) sem ID correspondente no servidor. Podem incluir exemplos ou exclusões antigas. Exporte o backup antes de limpar o navegador. Esses registros não entram nos totais."
           : "");
@@ -334,6 +347,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const logoutAdmin = async () => {
     ++requestId.current;
+    setTrash({ sales: [], expenses: [] }); setArchivedClients([]); setArchiveReady(false);
     setOrders([]); setExpenses([]); setManualSales([]);
     setFinancialError("Carregando histórico…");
     try { await fetch("/api/admin/logout", { method: "POST" }); } catch {}
@@ -388,12 +402,26 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setExpenses((prev) => prev.map((item) => (item.id === exp.id ? exp : item)));
   };
 
-  const deleteExpense = async (id: string) => {
-    await api(`/api/admin/financial?type=expense&id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
+  async function changeArchive(type: ArchiveType, id: string, restore: boolean) {
+    if (!archiveReady) throw new Error("Aplique financial-trash.sql no Supabase.");
+    const sale = (restore ? trash.sales : manualSales).find(item => item.id === id);
+    const expense = (restore ? trash.expenses : expenses).find(item => item.id === id);
+    await api("/api/admin/financial", {
+      method: "PATCH",
+      body: JSON.stringify({ type, id, restore, version: sale?.plan?.version }),
     });
-    setExpenses((prev) => prev.filter((item) => item.id !== id));
-  };
+    if (type === "client") {
+      setArchivedClients(prev => restore ? prev.filter(key => key !== id) : [...prev,id]);
+    } else if (type === "sale" && sale) {
+      setManualSales(prev => restore ? [sale,...prev] : prev.filter(item => item.id !== id));
+      setTrash(prev => ({ ...prev, sales: restore ? prev.sales.filter(item => item.id !== id) : [sale,...prev.sales] }));
+    } else if (type === "expense" && expense) {
+      setExpenses(prev => restore ? [expense,...prev] : prev.filter(item => item.id !== id));
+      setTrash(prev => ({ ...prev, expenses: restore ? prev.expenses.filter(item => item.id !== id) : [expense,...prev.expenses] }));
+    }
+  }
+
+  const deleteExpense = (id: string) => changeArchive("expense", id, false);
 
   const addManualSale = async (sale: Omit<FinancialSale, "id" | "createdAt">) => {
     const newSale: FinancialSale = {
@@ -416,12 +444,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setManualSales((prev) => prev.map((item) => (item.id === sale.id ? sale : item)));
   };
 
-  const deleteManualSale = async (id: string) => {
-    await api(`/api/admin/financial?type=sale&id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    setManualSales((prev) => prev.filter((item) => item.id !== id));
-  };
+  const deleteManualSale = (id: string) => changeArchive("sale", id, false);
 
   const clearFinancialData = async () => {
     setExpenses([]);
@@ -429,7 +452,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const exportCatalogData = (): string =>
-    JSON.stringify({ products, scents, config, expenses, manualSales, orders,
+    JSON.stringify({ products, scents, config, expenses, manualSales, orders, trash, archivedClients,
       legacyBrowser: { expenses: localStorage.getItem(STORAGE_KEYS.EXPENSES), sales: localStorage.getItem(STORAGE_KEYS.MANUAL_SALES) } }, null, 2);
 
   const importCatalogData = async (jsonData: string): Promise<boolean> => {
@@ -454,7 +477,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addManualSale, updateManualSale, deleteManualSale, clearFinancialData,
         addToCart, updateQuantity, removeFromCart, clearCart, setIsCartOpen,
         openProductModal, closeProductModal, openCheckout, closeCheckout, closeSuccessModal,
-        submitOrder, generateWhatsAppLink, getWhatsAppSupportLink, updateOrderStatus, financialError, plansReady, legacyWarning,
+        submitOrder, generateWhatsAppLink, getWhatsAppSupportLink, updateOrderStatus, financialError, plansReady, legacyWarning, archiveReady, archivedClients, changeArchive, trash,
         loginAdmin, logoutAdmin, saveProduct, deleteProduct, saveScent, deleteScent, saveConfig,
         exportCatalogData, importCatalogData, refreshCatalog,
       }}

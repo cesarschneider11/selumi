@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { setPaymentDate } from "@/lib/installments";
 import { useCatalog } from "@/context/CatalogContext";
 
 const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -29,34 +30,37 @@ export function Receivables({ today, showAll }: { today: string; showAll?: () =>
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const pending = manualSales.flatMap(sale => {
+  const all = manualSales.flatMap(sale => {
     const plan = sale.plan;
     if (!plan) return [];
-    return plan.payments.flatMap((payment, index) => payment.paid ? [] : [{
+    return plan.payments.flatMap((payment, index) => [{
       sale, plan, payment, index, key: sale.id + ":" + index,
     }]);
   }).sort((a,b) => a.payment.due.localeCompare(b.payment.due));
 
+  const pending = all.filter(row=>!row.payment.paid);
+  const received = all.filter(row=>row.payment.paid).sort((a,b)=>b.payment.paid!.localeCompare(a.payment.paid!));
   const sections = [
     { label: "Em atraso", color: "text-red-800 bg-red-50", rows: pending.filter(r => r.payment.due < today) },
     { label: "Vencem hoje", color: "text-amber-900 bg-amber-50", rows: pending.filter(r => r.payment.due === today) },
     { label: "Próximos vencimentos", color: "text-[#604834] bg-[#faf7f2]", rows: pending.filter(r => r.payment.due > today) },
   ];
 
-  async function confirm(row: typeof pending[number]) {
-    if (busy || !paidOn || paidOn > today) return;
+  async function confirm(row: typeof pending[number], undo = false) {
+    if (busy || (!undo && (!paidOn || paidOn > today))) return;
     setBusy(true);
+    setNotice("");
     setError(false);
     const { sale, plan, index, payment } = row;
     try {
       await updateManualSale({
         ...sale, plan: {
           ...plan, version: plan.version + 1,
-          payments: plan.payments.map((p,i) => i === index ? { ...p, paid: paidOn } : p),
+          payments: setPaymentDate(plan.payments, index, undo ? undefined : paidOn),
         },
       });
       setSelected("");
-      setNotice(currency.format(payment.cents / 100) + " de " + (sale.customerName || "cliente") + " recebidos em " + date(paidOn) + ".");
+      setNotice(undo ? "Recebimento desfeito. A parcela voltou a ficar em aberto." : currency.format(payment.cents / 100) + " de " + (sale.customerName || "cliente") + " recebidos em " + date(paidOn) + ".");
     } catch {
       setError(true);
     } finally {
@@ -70,6 +74,20 @@ export function Receivables({ today, showAll }: { today: string; showAll?: () =>
       {showAll && <button className="min-h-11 underline cursor-pointer text-[#754724]" onClick={showAll}>Ver todas ({pending.length})</button>}
     </div>
     <p role="status" className="text-emerald-800 break-words">{notice}</p>
+    {error && !selected && <p role="alert" className="text-red-800">Alteração não confirmada. Recarregue o painel.</p>}
+    {!showAll && <details className="mt-3 rounded-xl bg-stone-50 px-3">
+      <summary className="py-3 font-semibold cursor-pointer">Recebimentos confirmados ({received.length})</summary>
+      {received.map(row=><div key={row.key} className="border-t py-2 flex flex-wrap items-center justify-between gap-2">
+        <div><strong>{row.sale.customerName} · {currency.format(row.payment.cents/100)}</strong>
+          <p>{row.sale.productName} · Parcela {row.index+1} · Pago em {date(row.payment.paid!)}</p></div>
+        <button disabled={busy} className="min-h-11 px-3 text-red-800 underline" onClick={()=>{
+          if(window.confirm("Desfazer o registro de "+currency.format(row.payment.cents/100)+" de "+row.sale.customerName+"? A parcela voltará a ficar em aberto. Isso não devolve dinheiro.")){
+            setSelected("");
+            confirm(row,true);
+          }
+        }}>Desfazer recebimento</button>
+      </div>)}
+    </details>}
     {!pending.length && <p className="mt-2 text-stone-600">Nenhuma parcela em aberto.</p>}
     {sections.map(({ label, color, rows }) => {
       if (!rows.length) return null;

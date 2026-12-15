@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { installments } from "./src/lib/installments.ts";
+import { installments, setPaymentDate } from "./src/lib/installments.ts";
 
 const today = "2026-01-31";
 test("entrada e saldo sem perder centavos e sem deslocar o fim de mês", () => {
@@ -18,4 +18,13 @@ test("rejeita entrada excessiva, negativos e parcelas menores que um centavo", (
   for (const args of [[100,101,1],[100,-1,1],[2,0,3],[100,0,0],[100,0,1.1]]) {
     assert.deepEqual(installments(...args,today,today), []);
   }
+});
+
+test("estorno reabre uma parcela sem alterar entrada, vencimentos ou saldo contratado", () => {
+  const original = installments(10001, 1000, 3, today, today);
+  const paid = setPaymentDate(original, 1, today);
+  const reopened = setPaymentDate(paid, 1);
+  assert.equal(paid[1].paid, today);
+  assert.deepEqual(JSON.parse(JSON.stringify(reopened)), original);
+  assert.equal(reopened.filter(p => !p.paid).reduce((sum,p)=>sum+p.cents,0), 9001);
 });

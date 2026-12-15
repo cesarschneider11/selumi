@@ -84,6 +84,7 @@ export const FinancialManager: React.FC = () => {
     scents,
     addExpense,
     updateExpense,
+    archiveReady,
     deleteExpense,
     addManualSale,
     updateManualSale,
@@ -1776,12 +1777,13 @@ export const FinancialManager: React.FC = () => {
                             </button>
                             <button
                               hidden={!!sale.plan}
+                              disabled={!archiveReady}
                               onClick={async () => {
-                                if (window.confirm(`Excluir a venda de "${sale.productName}"?`)) {
+                                if (window.confirm(`Mover a venda de "${sale.productName}" para a lixeira?`)) {
                                   await deleteManualSale(sale.id).catch(() => alert("Exclusão não confirmada."));
                                 }
                               }}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              className="min-w-11 min-h-11 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-40 [&>svg]:mx-auto"
                               title="Excluir venda"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -2099,12 +2101,13 @@ export const FinancialManager: React.FC = () => {
                             </button>
                             <button
                               onClick={async () => {
-                                if (window.confirm(`Excluir compra de "${exp.description}"?`)) {
+                                if (window.confirm(`Mover a compra de "${exp.description}" para a lixeira?`)) {
                                   await deleteExpense(exp.id).catch(() => alert("Exclusão não confirmada."));
                                 }
                               }}
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                              title="Excluir despesa"
+                              className="min-w-11 min-h-11 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-40 [&>svg]:mx-auto"
+                              disabled={!archiveReady}
+                              title="Excluir compra"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
